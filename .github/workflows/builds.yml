@@ -1,0 +1,174 @@
+name: Builds
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: builds-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.8-stable
+  GODOT_BASE_BRANCH: "4.8"
+  SCONS_CACHE: ${{ github.workspace }}/.scons-cache/
+  PYTHONIOENCODING: utf8
+
+jobs:
+  format:
+    name: Format
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check clang-format
+        run: |
+          python -m pip install clang-format==22.1.8
+          clang-format --dry-run --Werror src/*.cpp src/*.h
+
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x86_64
+            os: windows-2022
+            platform: windows
+            arch: x86_64
+            cache-name: windows-x86_64
+          - name: Linux x86_64
+            os: ubuntu-22.04
+            platform: linux
+            arch: x86_64
+            cache-name: linux-x86_64
+          - name: Linux arm64
+            os: ubuntu-22.04-arm
+            platform: linux
+            arch: arm64
+            cache-name: linux-arm64
+          - name: macOS universal
+            os: macos-latest
+            platform: macos
+            arch: universal
+            cache-name: macos-universal
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Restore build cache
+        uses: ./thirdparty/godot-cpp/.github/actions/godot-cache-restore
+        with:
+          cache-name: ${{ matrix.cache-name }}
+        continue-on-error: true
+
+      - name: Setup godot-cpp
+        uses: ./thirdparty/godot-cpp/.github/actions/setup-godot-cpp
+        with:
+          platform: ${{ matrix.platform }}
+          windows-compiler: msvc
+
+      - name: Build
+        shell: bash
+        run: |
+          for target in template_debug template_release; do
+            scons platform=${{ matrix.platform }} arch=${{ matrix.arch }} target=$target
+          done
+
+      - name: Save build cache
+        uses: ./thirdparty/godot-cpp/.github/actions/godot-cache-save
+        with:
+          cache-name: ${{ matrix.cache-name }}
+        continue-on-error: true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.cache-name }}
+          path: |
+            addons/gekkonet/bin/*.dll
+            addons/gekkonet/bin/*.so
+            addons/gekkonet/bin/*.framework
+
+  test:
+    name: Test ${{ matrix.name }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x86_64
+            os: windows-2022
+            bin: bin-windows-x86_64
+            godot-archive: Godot_v4.8-stable_win64.exe.zip
+            godot: Godot_v4.8-stable_win64_console.exe
+          - name: Linux x86_64
+            os: ubuntu-22.04
+            bin: bin-linux-x86_64
+            godot-archive: Godot_v4.8-stable_linux.x86_64.zip
+            godot: Godot_v4.8-stable_linux.x86_64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.bin }}
+          path: addons/gekkonet/bin
+
+      - name: Install the addon into the test projects
+        shell: bash
+        run: |
+          for project in tests/*/ examples/*/; do
+            mkdir -p "$project/addons/gekkonet"
+            cp -r addons/gekkonet/bin addons/gekkonet/*.gdextension "$project/addons/gekkonet/"
+          done
+
+      - name: Download Godot
+        shell: bash
+        run: |
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/${{ matrix.godot-archive }}"
+          python -m zipfile -e godot.zip godot
+          chmod +x "godot/${{ matrix.godot }}"
+
+      - name: Run tests
+        shell: bash
+        run: bash tests/run.sh "$PWD/godot/${{ matrix.godot }}"
+
+  package:
+    name: Package
+    needs: [format, build, test]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bin-*
+          path: addons/gekkonet/bin
+          merge-multiple: true
+
+      - name: Create the addon archive
+        run: |
+          cp LICENSE README.md addons/gekkonet/
+          zip -qr gekkonet-godot.zip addons/gekkonet
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gekkonet-godot
+          path: addons/gekkonet
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: gekkonet-godot.zip
+          generate_release_notes: true
