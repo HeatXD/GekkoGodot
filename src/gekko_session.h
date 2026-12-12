@@ -27,6 +27,7 @@ class GekkoSession : public Node {
         MODE_NONE,
         MODE_LOCAL,
         MODE_ONLINE,
+        MODE_REPLAY,
     };
 
     GekkoSession();
@@ -63,6 +64,7 @@ class GekkoSession : public Node {
 
     void start();
     void start_online(const PackedInt32Array& player_peer_ids = PackedInt32Array());
+    void start_replay(const String& path);
     void stop();
 
     bool is_running() const;
@@ -95,6 +97,9 @@ class GekkoSession : public Node {
     bool can_start() const;
     void attach_transport();
     void begin(Mode new_mode, const PackedInt32Array& players, int32_t local_peer, uint64_t seed);
+    void prepare_simulation(Mode new_mode, uint64_t seed);
+    void start_recording();
+    void save_recording();
     void stop_with_reason(const String& reason);
 
     Dictionary describe_config() const;
@@ -159,6 +164,7 @@ class GekkoSession : public Node {
     int ticks_since_skip = 0;
     int state_bytes = 0;
     int state_bytes_peak = 0;
+    bool recording = false;
     DesyncReporter desync_reporter;
 };
 

@@ -13,8 +13,11 @@
 #include <algorithm>
 #include <cstring>
 #include <functional>
+#include <godot_cpp/classes/dir_access.hpp>
 #include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/multiplayer_api.hpp>
+#include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
@@ -24,6 +27,7 @@ namespace godot {
 static const int MAX_INPUT_BYTES_PER_PACKET = 1024;
 static const float FRAMES_AHEAD_BEFORE_SKIPPING = 1.0f;
 static const int MIN_TICKS_BETWEEN_SKIPS = 10;
+static const char* REPLAY_DIRECTORY = "user://gekko/replays";
 
 static uint64_t make_seed() {
     return Time::get_singleton()->get_ticks_usec() ^
@@ -232,6 +236,41 @@ void GekkoSession::start_online(const PackedInt32Array& player_peer_ids) {
     }
 
     begin(MODE_ONLINE, players, local_peer, seed);
+}
+
+void GekkoSession::start_replay(const String& path) {
+    if (!can_start()) {
+        return;
+    }
+
+    PackedByteArray replay = FileAccess::get_file_as_bytes(path);
+    network = std::make_unique<NetSession>(GekkoReplaySession);
+
+    if (replay.is_empty() || !gekko_load_replay(network->get(), replay.ptr(), replay.size())) {
+        network.reset();
+        UtilityFunctions::push_error("GekkoSession could not load the replay " + path + ".");
+        return;
+    }
+
+    unsigned int length = 0;
+    const unsigned char* user_data = gekko_replay_user_data(network->get(), &length);
+    PackedByteArray encoded_config;
+    encoded_config.resize(length);
+    if (length > 0) {
+        std::memcpy(encoded_config.ptrw(), user_data, length);
+    }
+
+    Dictionary config = UtilityFunctions::bytes_to_var(encoded_config);
+    set_num_players(config.get("num_players", num_players));
+
+    String mismatch = find_config_mismatch(config);
+    if (!mismatch.is_empty()) {
+        network.reset();
+        UtilityFunctions::push_error("GekkoSession cannot play the replay: " + mismatch + ".");
+        return;
+    }
+
+    prepare_simulation(MODE_REPLAY, 0);
 }
 
 void GekkoSession::stop() {
@@ -492,6 +531,14 @@ void GekkoSession::begin(Mode new_mode,
     gekko_set_runahead(network->get(), uint8_t(runahead));
     gekko_set_disconnect_timeout(network->get(), uint32_t(disconnect_timeout_ms));
 
+    if (GekkoSettings::record_matches()) {
+        start_recording();
+    }
+
+    prepare_simulation(new_mode, seed);
+}
+
+void GekkoSession::prepare_simulation(Mode new_mode, uint64_t seed) {
     PackedByteArray neutral;
     neutral.resize(input_schema->get_input_size());
     neutral.fill(0);
@@ -525,6 +572,8 @@ void GekkoSession::stop_with_reason(const String& reason) {
         return;
     }
 
+    save_recording();
+
     if (mode == MODE_ONLINE && !local_players.empty()) {
         PacketRouter::ActiveScope scope(*router);
         gekko_disconnect_actor(network->get(), local_players.front().handle);
@@ -544,6 +593,52 @@ void GekkoSession::stop_with_reason(const String& reason) {
 
     Gekko::get_singleton()->clear_running_session(this);
     emit_signal("session_stopped", reason);
+}
+
+void GekkoSession::start_recording() {
+    recording = gekko_start_recording(network->get(), true, false);
+    if (!recording) {
+        return;
+    }
+
+    gekko_record_checksums(network->get(), 1);
+
+    PackedByteArray config = UtilityFunctions::var_to_bytes(describe_config());
+    gekko_set_replay_user_data(network->get(), config.ptr(), uint32_t(config.size()));
+}
+
+void GekkoSession::save_recording() {
+    if (!recording) {
+        return;
+    }
+
+    recording = false;
+
+    unsigned int length = 0;
+    const unsigned char* replay = gekko_stop_recording(network->get(), &length);
+    if (!replay || length == 0) {
+        return;
+    }
+
+    DirAccess::make_dir_recursive_absolute(REPLAY_DIRECTORY);
+
+    String name = Time::get_singleton()->get_datetime_string_from_system().replace(":", "-");
+    String path = vformat(
+        "%s/%s_%d.gekkoreplay", REPLAY_DIRECTORY, name, OS::get_singleton()->get_process_id());
+
+    Ref<FileAccess> file = FileAccess::open(path, FileAccess::WRITE);
+    if (file.is_null()) {
+        UtilityFunctions::push_error("GekkoSession could not write the replay " + path + ".");
+        return;
+    }
+
+    PackedByteArray bytes;
+    bytes.resize(length);
+    std::memcpy(bytes.ptrw(), replay, length);
+    file->store_buffer(bytes);
+    file->close();
+
+    emit_signal("replay_saved", path);
 }
 
 Dictionary GekkoSession::describe_config() const {
@@ -728,6 +823,19 @@ void GekkoSession::handle_session_events() {
             report_desync(report);
             break;
         }
+        case GekkoReplayDesync: {
+            Dictionary report;
+            report["tick"] = event->data.replay_desynced.frame;
+            report["local_checksum"] = event->data.replay_desynced.checksum;
+            report["recorded_checksum"] = event->data.replay_desynced.recorded_checksum;
+
+            UtilityFunctions::push_error(vformat("Replay desync at tick %d.", report["tick"]));
+            emit_signal("desync_detected", report);
+            break;
+        }
+        case GekkoReplayFinished:
+            stop_with_reason("replay finished");
+            return;
         default:
             break;
         }
@@ -1016,6 +1124,7 @@ void GekkoSession::_bind_methods() {
     ClassDB::bind_method(D_METHOD("start_online", "player_peer_ids"),
                          &GekkoSession::start_online,
                          DEFVAL(PackedInt32Array()));
+    ClassDB::bind_method(D_METHOD("start_replay", "path"), &GekkoSession::start_replay);
     ClassDB::bind_method(D_METHOD("stop"), &GekkoSession::stop);
     ClassDB::bind_method(D_METHOD("is_running"), &GekkoSession::is_running);
     ClassDB::bind_method(D_METHOD("get_mode"), &GekkoSession::get_mode);
@@ -1076,6 +1185,7 @@ void GekkoSession::_bind_methods() {
     BIND_ENUM_CONSTANT(MODE_NONE);
     BIND_ENUM_CONSTANT(MODE_LOCAL);
     BIND_ENUM_CONSTANT(MODE_ONLINE);
+    BIND_ENUM_CONSTANT(MODE_REPLAY);
 
     ADD_SIGNAL(MethodInfo("session_starting"));
     ADD_SIGNAL(MethodInfo("session_started"));
@@ -1089,6 +1199,7 @@ void GekkoSession::_bind_methods() {
     ADD_SIGNAL(MethodInfo("stalled"));
     ADD_SIGNAL(MethodInfo("resumed"));
     ADD_SIGNAL(MethodInfo("desync_detected", PropertyInfo(Variant::DICTIONARY, "report")));
+    ADD_SIGNAL(MethodInfo("replay_saved", PropertyInfo(Variant::STRING, "path")));
 }
 
 } // namespace godot
