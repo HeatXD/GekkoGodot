@@ -11,6 +11,7 @@
 
 namespace godot {
 
+class GekkoStateNode;
 class GekkoSync;
 class NetSession;
 class PacketRouter;
@@ -134,6 +135,7 @@ class GekkoSession : public Node {
     std::vector<LocalPlayer> local_players;
     std::vector<int> remote_handles;
     std::vector<GekkoSync*> sync_nodes;
+    std::vector<GekkoStateNode*> state_nodes;
     bool sync_nodes_changed = true;
 
     DeterministicRandom random;

@@ -3,6 +3,7 @@
 #include "gekko.h"
 #include "gekko_peer_transport.h"
 #include "gekko_settings.h"
+#include "gekko_state_node.h"
 #include "gekko_sync.h"
 #include "net_session.h"
 #include "packet_router.h"
@@ -520,6 +521,7 @@ void GekkoSession::stop_with_reason(const String& reason) {
     local_players.clear();
     remote_handles.clear();
     sync_nodes.clear();
+    state_nodes.clear();
     started = false;
     resimulating = false;
 
@@ -730,8 +732,14 @@ void GekkoSession::advance(int frame,
 
     refresh_sync_nodes();
 
+    for (GekkoStateNode* node : state_nodes) {
+        if (node->is_inside_tree()) {
+            node->advance();
+        }
+    }
+
     for (GekkoSync* sync : sync_nodes) {
-        if (sync->is_active()) {
+        if (sync->is_inside_tree() && sync->is_active()) {
             sync->tick(get_input(sync->get_player()));
         }
     }
@@ -776,10 +784,13 @@ void GekkoSession::refresh_sync_nodes() {
     }
 
     sync_nodes.clear();
+    state_nodes.clear();
 
     std::function<void(Node*)> collect = [&](Node* node) {
         if (GekkoSync* sync = Object::cast_to<GekkoSync>(node)) {
             sync_nodes.push_back(sync);
+        } else if (GekkoStateNode* state_node = Object::cast_to<GekkoStateNode>(node)) {
+            state_nodes.push_back(state_node);
         }
 
         for (int i = 0; i < node->get_child_count(); i++) {
@@ -813,10 +824,19 @@ Array GekkoSession::collect_state() {
         nodes.push_back(entry);
     }
 
+    Array states;
+    for (GekkoStateNode* node : state_nodes) {
+        Array entry;
+        entry.push_back(String(root->get_path_to(node)));
+        entry.push_back(node->save_state());
+        states.push_back(entry);
+    }
+
     Array body;
     body.push_back(int64_t(random.get_state()));
     body.push_back(inputs);
     body.push_back(nodes);
+    body.push_back(states);
     return body;
 }
 
@@ -829,6 +849,16 @@ void GekkoSession::apply_state(const Array& body) {
     }
 
     Node* root = sync_root();
+    Array states = body[3];
+    for (int i = 0; i < states.size(); i++) {
+        Array entry = states[i];
+        GekkoStateNode* node =
+            Object::cast_to<GekkoStateNode>(root->get_node_or_null(NodePath(String(entry[0]))));
+        if (node) {
+            node->load_state(entry[1]);
+        }
+    }
+
     Array nodes = body[2];
     for (int i = 0; i < nodes.size(); i++) {
         Array entry = nodes[i];

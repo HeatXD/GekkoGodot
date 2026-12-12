@@ -7,7 +7,9 @@
 #include "gekko_peer_transport.h"
 #include "gekko_session.h"
 #include "gekko_settings.h"
+#include "gekko_state_node.h"
 #include "gekko_sync.h"
+#include "gekko_timer.h"
 #include "gekko_transport.h"
 
 #include <gdextension_interface.h>
@@ -29,6 +31,8 @@ void initialize_gekkonet_module(ModuleInitializationLevel level) {
     GDREGISTER_CLASS(GekkoInputSchema);
     GDREGISTER_CLASS(GekkoInput);
     GDREGISTER_CLASS(GekkoSync);
+    GDREGISTER_ABSTRACT_CLASS(GekkoStateNode);
+    GDREGISTER_CLASS(GekkoTimer);
     GDREGISTER_CLASS(GekkoSession);
 
     GekkoSettings::register_defaults();
