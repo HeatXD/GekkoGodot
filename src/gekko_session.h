@@ -5,6 +5,7 @@
 #include "gekko_input.h"
 #include "gekko_input_schema.h"
 #include "gekko_transport.h"
+#include "match_log.h"
 
 #include <godot_cpp/classes/node.hpp>
 #include <memory>
@@ -101,6 +102,9 @@ class GekkoSession : public Node {
     void attach_transport();
     void begin(Mode new_mode, const PackedInt32Array& players, int32_t local_peer, uint64_t seed);
     void prepare_simulation(Mode new_mode, uint64_t seed);
+    void open_match_log(uint64_t seed, int32_t local_peer);
+    Dictionary describe_tick_for_log(uint32_t checksum, const Array& body) const;
+    Dictionary describe_input_for_log(const PackedByteArray& input) const;
     void start_recording();
     void save_recording();
     void stop_with_reason(const String& reason);
@@ -175,6 +179,7 @@ class GekkoSession : public Node {
     bool recording = false;
     Dictionary start_message;
     DesyncReporter desync_reporter;
+    MatchLog match_log;
 };
 
 } // namespace godot

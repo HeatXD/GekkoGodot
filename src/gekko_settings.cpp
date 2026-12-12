@@ -10,6 +10,7 @@ static const char* STRESS_CHECK_DISTANCE = "gekko/debug/stress_check_distance";
 static const char* TICK_LOG = "gekko/debug/tick_log";
 static const char* RECORD_MATCHES = "gekko/debug/record_matches";
 static const char* OVERLAY = "gekko/debug/overlay";
+static const char* MATCH_LOG = "gekko/debug/match_log";
 static const char* UNSYNCED_DETECTOR = "gekko/debug/unsynced_detector";
 static const char* SIMULATED_LATENCY = "gekko/debug/simulated_latency_ms";
 static const char* SIMULATED_JITTER = "gekko/debug/simulated_jitter_ms";
@@ -41,6 +42,7 @@ void GekkoSettings::register_defaults() {
     define_setting(TICK_LOG, false, PropertyInfo(Variant::BOOL, TICK_LOG));
     define_setting(RECORD_MATCHES, false, PropertyInfo(Variant::BOOL, RECORD_MATCHES));
     define_setting(OVERLAY, false, PropertyInfo(Variant::BOOL, OVERLAY));
+    define_setting(MATCH_LOG, true, PropertyInfo(Variant::BOOL, MATCH_LOG));
     define_setting(UNSYNCED_DETECTOR, true, PropertyInfo(Variant::BOOL, UNSYNCED_DETECTOR));
     define_setting(
         SIMULATED_LATENCY,
@@ -99,4 +101,12 @@ SimulatedNetwork GekkoSettings::simulated_network() {
     network.jitter_ms = settings->get_setting(SIMULATED_JITTER, 0);
     network.packet_loss_percent = settings->get_setting(SIMULATED_PACKET_LOSS, 0);
     return network;
+}
+
+bool GekkoSettings::match_log() {
+    if (!OS::get_singleton()->is_debug_build()) {
+        return false;
+    }
+
+    return ProjectSettings::get_singleton()->get_setting(MATCH_LOG, true);
 }
