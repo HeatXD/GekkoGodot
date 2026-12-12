@@ -32,14 +32,19 @@ Spectators call `spectate()` once connected to the host, also while a match is r
 
 ## Debugging
 
+![The overlay in an online match with simulated lag](docs/overlay-online.png)
+
 When a desync is detected, `desync_detected` reports the synced nodes that differ and writes a report to `user://gekko/desync_<tick>.txt`. Online, the peers exchange per node hashes to find them. Local play runs every tick twice in debug builds (`gekko/debug/stress_local_play`), so its reports also name the properties that differ.
 
 | Project setting | Effect |
 | --- | --- |
 | `gekko/debug/tick_log` | Adds the inputs and per node hashes of the last 600 ticks to desync reports. |
 | `gekko/debug/record_matches` | Records every match to `user://gekko/replays/`. Play one back with `start_replay(path)`. |
-| `gekko/debug/overlay` | Shows ping, rollbacks, frames ahead and state size. F3 toggles it in debug builds. |
 | `gekko/debug/unsynced_detector` | Warns when a variable changed in `_gekko_tick` is not saved. On by default in debug builds; list display-only variables in `GekkoSync.ignored`. |
+| `gekko/debug/overlay` | Shows the session mode, rollbacks or stress checks, stalls, state size, ping and the last desync. F3 toggles it in debug builds. |
+| `gekko/debug/simulated_latency_ms`, `simulated_jitter_ms`, `simulated_packet_loss` | Delay and drop received packets in debug builds, to test rollback on one machine. |
+
+![The overlay after a desync](docs/overlay-desync.png)
 
 ## Examples
 

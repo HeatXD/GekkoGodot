@@ -58,3 +58,7 @@ p8_jump={"deadzone":0.2,"events":[Object(InputEventJoypadButton,"device":7,"butt
 [physics]
 
 common/physics_ticks_per_second=60
+
+[gekko]
+
+debug/overlay=true
