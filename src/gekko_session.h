@@ -12,6 +12,7 @@
 namespace godot {
 
 class GekkoStateNode;
+class GekkoSmoothing;
 class GekkoSync;
 class NetSession;
 class PacketRouter;
@@ -72,6 +73,7 @@ class GekkoSession : public Node {
     Ref<GekkoInput> get_input(int handle) const;
     DeterministicRandom& get_random();
     void mark_sync_nodes_changed();
+    void reset_physics_interpolation(Node* node);
 
     void _ready() override;
     void _process(double delta) override;
@@ -104,6 +106,7 @@ class GekkoSession : public Node {
     void handle_game_events();
     void handle_session_events();
 
+    void present();
     void advance(int frame, const uint8_t* inputs, bool rolling_back, bool running_ahead);
     bool save(int frame, uint8_t* state, uint32_t* state_length, uint32_t* checksum);
     void load(const uint8_t* state, uint32_t state_length);
@@ -136,12 +139,15 @@ class GekkoSession : public Node {
     std::vector<int> remote_handles;
     std::vector<GekkoSync*> sync_nodes;
     std::vector<GekkoStateNode*> state_nodes;
+    std::vector<GekkoSmoothing*> smoothing_nodes;
+    std::vector<ObjectID> interpolation_resets;
     bool sync_nodes_changed = true;
 
     DeterministicRandom random;
     std::vector<PackedByteArray> current_inputs;
     std::vector<PackedByteArray> previous_inputs;
     int tick = 0;
+    int presented_tick = -1;
     bool resimulating = false;
     bool started = false;
     bool stalled = false;
