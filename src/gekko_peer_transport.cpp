@@ -42,7 +42,7 @@ int32_t GekkoPeerTransport::get_local_peer() {
 }
 
 void GekkoPeerTransport::send(int32_t peer, const PackedByteArray& packet) {
-    if (multiplayer.is_null() || !multiplayer->has_multiplayer_peer()) {
+    if (multiplayer.is_null() || !multiplayer->get_peers().has(peer)) {
         return;
     }
 
