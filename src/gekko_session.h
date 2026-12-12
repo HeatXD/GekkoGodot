@@ -13,6 +13,7 @@
 
 namespace godot {
 
+class GekkoAnimationPlayer;
 class GekkoStateNode;
 class GekkoSmoothing;
 class GekkoSync;
@@ -153,6 +154,7 @@ class GekkoSession : public Node {
     std::vector<GekkoSync*> sync_nodes;
     std::vector<GekkoStateNode*> state_nodes;
     std::vector<GekkoSmoothing*> smoothing_nodes;
+    std::vector<GekkoAnimationPlayer*> animation_players;
     std::vector<ObjectID> interpolation_resets;
     bool sync_nodes_changed = true;
 

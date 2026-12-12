@@ -1,6 +1,7 @@
 #include "gekko_session.h"
 
 #include "gekko.h"
+#include "gekko_animation_player.h"
 #include "gekko_overlay.h"
 #include "gekko_peer_transport.h"
 #include "gekko_settings.h"
@@ -612,6 +613,7 @@ void GekkoSession::stop_with_reason(const String& reason) {
     sync_nodes.clear();
     state_nodes.clear();
     smoothing_nodes.clear();
+    animation_players.clear();
     interpolation_resets.clear();
     started = false;
     resimulating = false;
@@ -967,6 +969,12 @@ void GekkoSession::advance(int frame,
         }
     }
 
+    for (GekkoAnimationPlayer* player : animation_players) {
+        if (player->is_inside_tree()) {
+            player->tick(resimulating);
+        }
+    }
+
     for (GekkoSmoothing* smoothing : smoothing_nodes) {
         smoothing->record(frame);
     }
@@ -1040,6 +1048,7 @@ void GekkoSession::refresh_sync_nodes() {
     sync_nodes.clear();
     state_nodes.clear();
     smoothing_nodes.clear();
+    animation_players.clear();
 
     std::function<void(Node*)> collect = [&](Node* node) {
         if (GekkoSync* sync = Object::cast_to<GekkoSync>(node)) {
@@ -1048,6 +1057,8 @@ void GekkoSession::refresh_sync_nodes() {
             state_nodes.push_back(state_node);
         } else if (GekkoSmoothing* smoothing = Object::cast_to<GekkoSmoothing>(node)) {
             smoothing_nodes.push_back(smoothing);
+        } else if (GekkoAnimationPlayer* player = Object::cast_to<GekkoAnimationPlayer>(node)) {
+            animation_players.push_back(player);
         }
 
         for (int i = 0; i < node->get_child_count(); i++) {
@@ -1089,11 +1100,20 @@ Array GekkoSession::collect_state() {
         states.push_back(entry);
     }
 
+    Array animations;
+    for (GekkoAnimationPlayer* player : animation_players) {
+        Array entry;
+        entry.push_back(String(root->get_path_to(player)));
+        entry.push_back(player->save_state());
+        animations.push_back(entry);
+    }
+
     Array body;
     body.push_back(int64_t(random.get_state()));
     body.push_back(inputs);
     body.push_back(nodes);
     body.push_back(states);
+    body.push_back(animations);
     return body;
 }
 
@@ -1113,6 +1133,16 @@ void GekkoSession::apply_state(const Array& body) {
             Object::cast_to<GekkoStateNode>(root->get_node_or_null(NodePath(String(entry[0]))));
         if (node) {
             node->load_state(entry[1]);
+        }
+    }
+
+    Array animations = body[4];
+    for (int i = 0; i < animations.size(); i++) {
+        Array entry = animations[i];
+        GekkoAnimationPlayer* player = Object::cast_to<GekkoAnimationPlayer>(
+            root->get_node_or_null(NodePath(String(entry[0]))));
+        if (player) {
+            player->load_state(entry[1]);
         }
     }
 
