@@ -16,8 +16,7 @@ static const char* LOAD_METHOD = "_gekko_load";
 static const int HISTORY_TICKS = 128;
 static const char* TRANSFORM_PROPERTIES[] = {"position", "rotation", "scale"};
 
-static bool has_property(const Object* object, const String& name) {
-    TypedArray<Dictionary> list = object->get_property_list();
+static bool lists_property(const TypedArray<Dictionary>& list, const String& name) {
     for (int i = 0; i < list.size(); i++) {
         Dictionary property = list[i];
         if (String(property["name"]) == name) {
@@ -26,6 +25,15 @@ static bool has_property(const Object* object, const String& name) {
     }
 
     return false;
+}
+
+static bool has_property(const Object* object, const String& name) {
+    if (lists_property(object->get_property_list(), name)) {
+        return true;
+    }
+
+    Ref<Script> script = object->get_script();
+    return script.is_valid() && lists_property(script->get_script_property_list(), name);
 }
 
 void GekkoSync::set_properties(const PackedStringArray& value) {
