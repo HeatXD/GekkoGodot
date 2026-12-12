@@ -4,6 +4,7 @@
 #include "gekko_input.h"
 #include "gekko_input_schema.h"
 #include "gekko_log.h"
+#include "gekko_overlay.h"
 #include "gekko_peer_transport.h"
 #include "gekko_session.h"
 #include "gekko_settings.h"
@@ -38,6 +39,7 @@ void initialize_gekkonet_module(ModuleInitializationLevel level) {
     GDREGISTER_CLASS(GekkoSpawner);
     GDREGISTER_CLASS(GekkoSmoothing);
     GDREGISTER_CLASS(GekkoSession);
+    GDREGISTER_INTERNAL_CLASS(GekkoOverlay);
 
     GekkoSettings::register_defaults();
     GekkoLog::install();
