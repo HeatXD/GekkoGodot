@@ -731,6 +731,7 @@ void GekkoSession::advance(int frame,
     }
 
     refresh_sync_nodes();
+    Gekko::get_singleton()->begin_tick(tick);
 
     for (GekkoStateNode* node : state_nodes) {
         if (node->is_inside_tree()) {
