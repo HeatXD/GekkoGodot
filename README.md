@@ -29,9 +29,9 @@ func _gekko_tick(input: GekkoInput) -> void:
 
 ## Examples
 
-`examples/2d` and `examples/3d` are small arena games for 2 to 8 players, built from basic shapes. Pick the player count, then play locally or host and join. Online matches connect every player directly through an ENet mesh, set up by `lobby.gd`.
+`examples/2d` is the GekkoGame pong from GekkoNet, rebuilt in Godot for 2 to 4 players. `examples/3d` is a small arena game for 2 to 8 players, built from basic shapes. Pick the player count, then play locally or host and join. Online matches connect every player directly through an ENet mesh, set up by `lobby.gd`.
 
-Player 1 uses WASD, player 2 the arrow keys, and every player can use the gamepad with their number.
+Pong uses WASD, the arrow keys, IJKL and the numpad for players 1 to 4. In the arena, player 1 uses WASD and player 2 the arrow keys. Every player can also use the gamepad with their number.
 
 ## Tests
 

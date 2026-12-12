@@ -1,13 +1,12 @@
 extends Node2D
 
 @onready var session: GekkoSession = $Session
-@onready var arena: Node2D = $Arena
+@onready var field: Node2D = $Field
 @onready var lobby: Node = $Lobby
 @onready var menu: Control = $Hud/Menu
 @onready var player_count: SpinBox = $Hud/Menu/PlayerCount
 @onready var address: LineEdit = $Hud/Menu/Address
 @onready var status: Label = $Hud/Status
-@onready var scoreboard: Label = $Hud/Scoreboard
 @onready var stats: Label = $Hud/Stats
 
 
@@ -45,7 +44,7 @@ func _on_mesh_ready(players: PackedInt32Array) -> void:
 
 
 func _on_session_starting() -> void:
-	arena.spawn_players(session.num_players)
+	field.spawn_players(session.num_players)
 	menu.hide()
 	status.text = ""
 
@@ -65,11 +64,6 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
-	var scores := PackedStringArray()
-	for index in arena.scores.size():
-		scores.append("P%d %d" % [index + 1, arena.scores[index]])
-	scoreboard.text = "   ".join(scores)
-
 	if not session.is_running():
 		stats.text = ""
 		return

@@ -1,25 +1,31 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://main.gd" id="1"]
-[ext_resource type="Script" path="res://arena.gd" id="2"]
-[ext_resource type="GekkoInputSchema" path="res://input_schema.tres" id="3"]
-[ext_resource type="Script" path="res://lobby.gd" id="4"]
+[ext_resource type="Script" path="res://field.gd" id="2"]
+[ext_resource type="Script" path="res://ball.gd" id="3"]
+[ext_resource type="GekkoInputSchema" path="res://input_schema.tres" id="4"]
+[ext_resource type="Script" path="res://lobby.gd" id="5"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1")
 
 [node name="Session" type="GekkoSession" parent="."]
-input_schema = ExtResource("3")
-local_action_prefixes = PackedStringArray("p1_", "p2_", "p3_", "p4_", "p5_", "p6_", "p7_", "p8_")
+input_schema = ExtResource("4")
+local_action_prefixes = PackedStringArray("p1_", "p2_", "p3_", "p4_")
 
-[node name="Arena" type="Node2D" parent="."]
+[node name="Field" type="Node2D" parent="."]
 script = ExtResource("2")
 
-[node name="GekkoSync" type="GekkoSync" parent="Arena"]
-properties = PackedStringArray("scores", "last_hit_by")
+[node name="Paddles" type="Node2D" parent="Field"]
+
+[node name="Ball" type="Node2D" parent="Field"]
+script = ExtResource("3")
+
+[node name="GekkoSync" type="GekkoSync" parent="Field/Ball"]
+properties = PackedStringArray("position_fp", "velocity", "move_speed", "hitstop")
 
 [node name="Lobby" type="Node" parent="."]
-script = ExtResource("4")
+script = ExtResource("5")
 
 [node name="Hud" type="CanvasLayer" parent="."]
 
@@ -36,13 +42,13 @@ offset_bottom = 110.0
 
 [node name="Title" type="Label" parent="Hud/Menu"]
 layout_mode = 2
-text = "GekkoNet 2D"
+text = "GekkoNet Pong"
 horizontal_alignment = 1
 
 [node name="PlayerCount" type="SpinBox" parent="Hud/Menu"]
 layout_mode = 2
 min_value = 2.0
-max_value = 8.0
+max_value = 4.0
 value = 2.0
 prefix = "Players"
 
@@ -65,22 +71,15 @@ text = "Join"
 
 [node name="Status" type="Label" parent="Hud"]
 offset_left = 16.0
-offset_top = 500.0
-offset_right = 944.0
-offset_bottom = 524.0
-
-[node name="Scoreboard" type="Label" parent="Hud"]
-offset_left = 16.0
-offset_top = 12.0
-offset_right = 944.0
-offset_bottom = 36.0
-horizontal_alignment = 1
+offset_top = 560.0
+offset_right = 584.0
+offset_bottom = 584.0
 
 [node name="Stats" type="Label" parent="Hud"]
 offset_left = 16.0
-offset_top = 44.0
-offset_right = 320.0
-offset_bottom = 160.0
+offset_top = 16.0
+offset_right = 300.0
+offset_bottom = 120.0
 
 [connection signal="session_starting" from="Session" to="." method="_on_session_starting"]
 [connection signal="session_stopped" from="Session" to="." method="_on_session_stopped"]
