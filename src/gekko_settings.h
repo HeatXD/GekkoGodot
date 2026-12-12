@@ -19,6 +19,7 @@ class GekkoSettings {
     static bool tick_log();
     static bool record_matches();
     static bool overlay();
+    static bool match_log();
     static bool unsynced_detector();
     static SimulatedNetwork simulated_network();
 };

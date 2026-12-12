@@ -20,6 +20,7 @@
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/multiplayer_api.hpp>
 #include <godot_cpp/classes/os.hpp>
+#include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
@@ -568,6 +569,7 @@ void GekkoSession::begin(Mode new_mode,
     }
 
     prepare_simulation(new_mode, seed);
+    open_match_log(seed, local_peer);
 }
 
 void GekkoSession::prepare_simulation(Mode new_mode, uint64_t seed) {
@@ -605,6 +607,8 @@ void GekkoSession::stop_with_reason(const String& reason) {
     }
 
     save_recording();
+    match_log.record_event(tick, "stopped", reason);
+    match_log.close();
 
     if (mode == MODE_ONLINE && !local_players.empty()) {
         PacketRouter::ActiveScope scope(*router);
@@ -894,6 +898,7 @@ void GekkoSession::handle_session_events() {
             report["recorded_checksum"] = event->data.replay_desynced.recorded_checksum;
 
             UtilityFunctions::push_error(vformat("Replay desync at tick %d.", report["tick"]));
+            match_log.record_event(report["tick"], "desync", "Replay desync");
             emit_signal("desync_detected", report);
             break;
         }
@@ -945,6 +950,7 @@ void GekkoSession::emit_desync_report(const Dictionary& report) {
                           paths.is_empty() ? String("no synced node") : String(", ").join(paths),
                           report["file"]);
     UtilityFunctions::push_error(last_desync);
+    match_log.record_event(report["tick"], "desync", last_desync);
     emit_signal("desync_detected", report);
 }
 
@@ -1037,7 +1043,113 @@ bool GekkoSession::save(int frame, uint8_t* state, uint32_t* state_length, uint3
     *state_length = uint32_t(encoded.size());
     *checksum = StateCodec::checksum(encoded);
     desync_reporter.record_save(frame, *checksum, encoded, body);
+
+    if (match_log.is_open()) {
+        int confirm_distance =
+            std::max(prediction_window, GekkoSettings::stress_check_distance()) + 1;
+        match_log.record_tick(frame, describe_tick_for_log(*checksum, body));
+        match_log.confirm_through(frame - confirm_distance);
+    }
+
     return true;
+}
+
+void GekkoSession::open_match_log(uint64_t seed, int32_t local_peer) {
+    if (!GekkoSettings::match_log()) {
+        return;
+    }
+
+    String peer_label;
+    switch (mode) {
+    case MODE_ONLINE: {
+        PackedStringArray players;
+        for (const LocalPlayer& player : local_players) {
+            players.push_back(vformat("P%d", player.handle + 1));
+        }
+        peer_label = String("_").join(players);
+        break;
+    }
+    case MODE_SPECTATE:
+        peer_label = vformat("spectator_%d", local_peer);
+        break;
+    case MODE_REPLAY:
+        peer_label = "replay";
+        break;
+    default:
+        peer_label = "local";
+        break;
+    }
+
+    Dictionary header;
+    header["mode"] = int(mode);
+    header["num_players"] = num_players;
+    header["seed"] = int64_t(seed);
+    header["prediction_window"] = prediction_window;
+    header["started"] = Time::get_singleton()->get_datetime_string_from_system();
+    if (is_inside_tree() && get_tree()->get_current_scene()) {
+        header["scene"] = get_tree()->get_current_scene()->get_scene_file_path();
+    }
+
+    match_log.open(String::num_uint64(seed, 16), peer_label, header);
+}
+
+static Dictionary by_path(const Array& entries) {
+    Dictionary named;
+    for (int i = 0; i < entries.size(); i++) {
+        Array entry = entries[i];
+        named[entry[0]] = entry[1];
+    }
+    return named;
+}
+
+Dictionary GekkoSession::describe_tick_for_log(uint32_t checksum, const Array& body) const {
+    Dictionary entry;
+    entry["checksum"] = int64_t(checksum);
+    entry["random"] = body[0];
+
+    Array inputs = body[1];
+    Array players;
+    for (int handle = 0; handle < inputs.size(); handle++) {
+        players.push_back(describe_input_for_log(inputs[handle]));
+    }
+    entry["inputs"] = players;
+
+    Dictionary nodes;
+    Array node_states = body[2];
+    for (int i = 0; i < node_states.size() && i < int(sync_nodes.size()); i++) {
+        Array node = node_states[i];
+        Array state = node[1];
+        Array values = state[1];
+        PackedStringArray names = sync_nodes[i]->get_properties();
+
+        Dictionary properties;
+        properties["active"] = state[0];
+        for (int property = 0; property < values.size() && property < names.size(); property++) {
+            properties[names[property]] = values[property];
+        }
+        properties.merge(Dictionary(state[2]));
+        nodes[String(sync_root()->get_path_to(sync_nodes[i]->get_parent()))] = properties;
+    }
+    entry["nodes"] = nodes;
+
+    entry["states"] = by_path(body[3]);
+    entry["animations"] = by_path(body[4]);
+    return entry;
+}
+
+Dictionary GekkoSession::describe_input_for_log(const PackedByteArray& input) const {
+    Dictionary values;
+    TypedArray<StringName> buttons = input_schema->get_buttons();
+    for (int i = 0; i < buttons.size(); i++) {
+        values[buttons[i]] = input_schema->read_button(input, buttons[i]);
+    }
+
+    TypedArray<Dictionary> axes = input_schema->get_axes();
+    for (int i = 0; i < axes.size(); i++) {
+        StringName name = Dictionary(axes[i])["name"];
+        values[name] = input_schema->read_axis(input, name);
+    }
+    return values;
 }
 
 void GekkoSession::load(const uint8_t* state, uint32_t state_length) {
