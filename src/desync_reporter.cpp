@@ -15,21 +15,29 @@ static const int TICK_LOG_LENGTH = 600;
 static const uint64_t REMOTE_HASHES_TIMEOUT_MSEC = 5000;
 static const char* REPORT_DIRECTORY = "user://gekko";
 
-static Dictionary node_states(const PackedByteArray& state) {
+static const int FIRST_NODE_LIST = 2;
+
+static Dictionary node_states(const Array& body) {
     Dictionary states;
 
-    Array body;
-    if (!StateCodec::decode(state.ptr(), uint32_t(state.size()), body)) {
-        return states;
-    }
-
-    Array nodes = body[2];
-    for (int i = 0; i < nodes.size(); i++) {
-        Array entry = nodes[i];
-        states[entry[0]] = entry[1];
+    for (int list = FIRST_NODE_LIST; list < body.size(); list++) {
+        Array nodes = body[list];
+        for (int i = 0; i < nodes.size(); i++) {
+            Array entry = nodes[i];
+            states[entry[0]] = entry[1];
+        }
     }
 
     return states;
+}
+
+static Dictionary node_states(const PackedByteArray& state) {
+    Array body;
+    if (!StateCodec::decode(state.ptr(), uint32_t(state.size()), body)) {
+        return Dictionary();
+    }
+
+    return node_states(body);
 }
 
 static Dictionary hash_states(const Dictionary& states) {
@@ -43,9 +51,9 @@ static Dictionary hash_states(const Dictionary& states) {
     return hashes;
 }
 
-static String entity_path(Node* root, GekkoSync* sync, const String& sync_path) {
+static String entity_path(Node* root, GekkoSync* sync, const String& node_path) {
     if (!sync || !sync->get_parent()) {
-        return sync_path;
+        return node_path;
     }
 
     return String(root->get_path_to(sync->get_parent()));
@@ -170,13 +178,7 @@ void DesyncReporter::record_save(int tick,
     LoggedTick& logged = tick_log[tick % TICK_LOG_LENGTH];
     logged.tick = tick;
     logged.inputs = body[1];
-    logged.hashes = Dictionary();
-
-    Array nodes = body[2];
-    for (int i = 0; i < nodes.size(); i++) {
-        Array entry = nodes[i];
-        logged.hashes[entry[0]] = int64_t(StateCodec::hash(entry[1]));
-    }
+    logged.hashes = hash_states(node_states(body));
 }
 
 bool DesyncReporter::has_reported() const {
@@ -281,13 +283,18 @@ DesyncReporter::finish(Dictionary report, const Side& here, const Side& there, N
 
         details += "\n" + node_path + "\n";
 
-        if (here.states.has(path) && there.states.has(path)) {
+        if (here.states.has(path) && there.states.has(path) && !sync) {
+            details += describe_difference(
+                "state", here.states[path], there.states[path], here.label, there.label);
+        } else if (here.states.has(path) && there.states.has(path)) {
             details += compare_states(
                 sync, here.states[path], there.states[path], here.label, there.label, properties);
         } else if (!there.hashes.has(path)) {
             details += vformat("    only synced %s\n", here.label);
         } else if (!here.hashes.has(path)) {
             details += vformat("    only synced %s\n", there.label);
+        } else if (here.states.has(path) && !sync) {
+            details += vformat("    state %s: %s\n", here.label, here.states[path]);
         } else if (here.states.has(path)) {
             details += describe_state(sync, here.states[path], here.label);
         }
