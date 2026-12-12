@@ -35,6 +35,7 @@ targets = [library]
 for project in Glob("examples/*/project.godot") + Glob("tests/*/project.godot"):
     example_addon = os.path.join(os.path.dirname(project.abspath), "addons", "gekkonet")
     targets += env.Install(os.path.join(example_addon, "bin"), library)
-    targets += env.Install(example_addon, Glob(addon + "*.gdextension"))
+    targets += env.Install(example_addon, Glob(addon + "*.gdextension") + Glob(addon + "*.cfg"))
+    targets += env.Install(os.path.join(example_addon, "editor"), Glob(addon + "editor/*.gd"))
 
 Default(targets)

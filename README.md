@@ -46,6 +46,10 @@ When a desync is detected, `desync_detected` reports the synced nodes that diffe
 
 ![The overlay after a desync](docs/overlay-desync.png)
 
+Debug builds also log every confirmed tick to `user://gekko/logs/<match>/<peer>.gklog` (`gekko/debug/match_log`). Enable the GekkoNet plugin and open the GekkoNet bottom panel to compare the logs of all peers side by side. It jumps to the first tick whose checksums differ and shows each input and synced property, with the values that differ highlighted. Peers on one machine share the folder; logs from other machines can be copied into one folder and opened with the folder button.
+
+![The match log inspector showing the first desync](docs/match-log-inspector.png)
+
 ## Examples
 
 `examples/2d` is the GekkoGame pong from GekkoNet, rebuilt in Godot for 2 to 4 players. `examples/3d` is a small arena game for 2 to 8 players, built from basic shapes. Pick the player count, then play locally or host and join. Online matches connect every player directly through an ENet mesh, set up by `lobby.gd`.
