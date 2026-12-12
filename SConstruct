@@ -3,6 +3,8 @@
 import os
 
 base = Environment(tools=["default"], PLATFORM="")
+if "SCONS_CACHE" in os.environ:
+    CacheDir(os.environ["SCONS_CACHE"])
 base["disable_exceptions"] = False
 
 env = SConscript("thirdparty/godot-cpp/SConstruct", {"env": base, "api_version": "4.8"})

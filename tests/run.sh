@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+godot="$1"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+logs="$(mktemp -d)"
+failures=0
+
+run() {
+    local project="$1"
+    shift
+    timeout 120 "$godot" --headless --path "$project" "$@"
+}
+
+check() {
+    local name="$1"
+    shift
+    if "$@"; then
+        echo "PASS $name"
+    else
+        echo "FAIL $name"
+        failures=$((failures + 1))
+    fi
+}
+
+single() {
+    local log="$logs/single.log"
+    run "$@" >"$log" 2>&1
+    local status=$?
+    tail -n 3 "$log" | grep -vE "^\s*$"
+    return $status
+}
+
+online() {
+    local project="$1" script="$2"
+    shift 2
+    local pids=() index=0
+
+    for args in "$@"; do
+        run "$project" -s "$script" -- $args >"$logs/peer$index.log" 2>&1 &
+        pids+=($!)
+        index=$((index + 1))
+        sleep 2
+    done
+
+    local status=0
+    for pid in "${pids[@]}"; do
+        wait "$pid" || status=1
+    done
+
+    tail -qn 3 "$logs"/peer*.log | grep -vE "^\s*$|^fingerprint="
+    local fingerprints
+    fingerprints=$(grep -h "^fingerprint=" "$logs"/peer*.log | sort -u | wc -l)
+    rm -f "$logs"/peer*.log
+    [ "$status" -eq 0 ] && [ "$fingerprints" -le 1 ]
+}
+
+for project in "$root"/tests/* "$root"/examples/*; do
+    if [ -f "$project/project.godot" ]; then
+        run "$project" --import >/dev/null 2>&1
+        run "$project" --import >/dev/null 2>&1
+    fi
+done
+
+smoke="$root/tests/smoke"
+match="$root/tests/example_match.gd"
+
+for test in "$smoke"/*_test.gd; do
+    name="$(basename "$test" .gd)"
+    case "$name" in
+    online_* | spectator_*) continue ;;
+    esac
+    check "smoke $name" single "$smoke" -s "res://$name.gd"
+done
+check "smoke online" online "$smoke" res://online_test.gd "--host" ""
+check "smoke online desync" online "$smoke" res://online_desync_test.gd "--host" ""
+check "smoke spectator" online "$smoke" res://spectator_test.gd "--host" "" "--spectator"
+
+check "pong local 4 players" single "$root/examples/2d" -s "$match" -- local 4 900
+check "pong online 4 players" online "$root/examples/2d" "$match" "host 4 900" "join 4 900" "join 4 900" "join 4 900"
+
+check "3d local 8 players" single "$root/examples/3d" -s "$match" -- local 8 900
+check "3d online 8 players" online "$root/examples/3d" "$match" "host 8 900" \
+    "join 8 900" "join 8 900" "join 8 900" "join 8 900" "join 8 900" "join 8 900" "join 8 900"
+
+rm -rf "$logs"
+echo "$failures failed"
+[ "$failures" -eq 0 ]
