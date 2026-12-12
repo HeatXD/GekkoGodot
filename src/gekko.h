@@ -2,7 +2,13 @@
 
 #include "gekko_input.h"
 
+#include <godot_cpp/classes/audio_stream.hpp>
+#include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/object.hpp>
+#include <godot_cpp/classes/packed_scene.hpp>
+#include <set>
+#include <tuple>
+#include <unordered_map>
 
 namespace godot {
 
@@ -29,16 +35,29 @@ class Gekko : public Object {
     int64_t randi_range(int64_t from, int64_t to);
     double randf();
 
+    Node* play_sound(const Ref<AudioStream>& stream,
+                     const Variant& position = Variant(),
+                     double volume_db = 0.0,
+                     const StringName& bus = "Master");
+    Node* spawn_effect(const Ref<PackedScene>& scene,
+                       Node* parent = nullptr,
+                       const Variant& position = Variant());
+
     void notify_sync_nodes_changed();
+    void begin_tick(int tick);
 
   protected:
     static void _bind_methods();
 
   private:
     bool require_session(const char* method) const;
+    bool claim_cosmetic(uint64_t key);
+    Node* default_parent() const;
 
     static Gekko* singleton;
     GekkoSession* session = nullptr;
+    std::set<std::tuple<int, uint64_t, int>> played_cosmetics;
+    std::unordered_map<uint64_t, int> cosmetic_calls;
 };
 
 } // namespace godot
