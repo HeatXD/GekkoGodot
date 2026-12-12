@@ -30,6 +30,21 @@ func _gekko_tick(input: GekkoInput) -> void:
 
 Spectators call `spectate()` once connected to the host, also while a match is running. The host needs a free slot in `max_spectators`.
 
+### Sounds, effects and spawning
+
+Rollback runs ticks again, so code in `_gekko_tick` must not play a sound or spawn a node directly.
+
+- `Gekko.play_sound(stream, position, volume_db, bus)` plays a sound once, even when its tick runs again. A `Vector2` or `Vector3` position makes it positional.
+- `Gekko.spawn_effect(scene, parent, position)` adds a cosmetic scene, such as particles, once in the same way. It is not saved, so it must not affect the game.
+- A `GekkoSpawner` node adds and removes synced nodes. `spawn(scene, data)` adds an instance as its child, and `despawn(node)` removes one. Rollback restores both. A spawned node receives `data` in `_gekko_spawn(data)`, and its `GekkoSync` children are saved like any other.
+
+```gdscript
+func _gekko_tick(input: GekkoInput) -> void:
+    if input.is_just_pressed(&"fire"):
+        spawner.spawn(BULLET, {"cell": cell})
+        Gekko.play_sound(SHOT, position)
+```
+
 ## Debugging
 
 ![The overlay in an online match with simulated lag](docs/overlay-online.png)
