@@ -3,6 +3,7 @@
 #include "gekko.h"
 #include "gekko_peer_transport.h"
 #include "gekko_settings.h"
+#include "gekko_smoothing.h"
 #include "gekko_state_node.h"
 #include "gekko_sync.h"
 #include "net_session.h"
@@ -320,6 +321,12 @@ void GekkoSession::mark_sync_nodes_changed() {
     sync_nodes_changed = true;
 }
 
+void GekkoSession::reset_physics_interpolation(Node* node) {
+    if (tick > presented_tick) {
+        interpolation_resets.push_back(ObjectID(node->get_instance_id()));
+    }
+}
+
 void GekkoSession::_ready() {
     if (Engine::get_singleton()->is_editor_hint()) {
         set_process(false);
@@ -361,6 +368,7 @@ void GekkoSession::_physics_process(double delta) {
     handle_game_events();
 
     if (network) {
+        present();
         handle_session_events();
     }
 }
@@ -491,6 +499,8 @@ void GekkoSession::begin(Mode new_mode,
 
     mode = new_mode;
     tick = 0;
+    presented_tick = -1;
+    interpolation_resets.clear();
     resimulating = false;
     stalled = false;
     started = false;
@@ -522,6 +532,8 @@ void GekkoSession::stop_with_reason(const String& reason) {
     remote_handles.clear();
     sync_nodes.clear();
     state_nodes.clear();
+    smoothing_nodes.clear();
+    interpolation_resets.clear();
     started = false;
     resimulating = false;
 
@@ -744,6 +756,35 @@ void GekkoSession::advance(int frame,
             sync->tick(get_input(sync->get_player()));
         }
     }
+
+    for (GekkoSmoothing* smoothing : smoothing_nodes) {
+        smoothing->record(frame);
+    }
+}
+
+void GekkoSession::present() {
+    refresh_sync_nodes();
+
+    for (GekkoSmoothing* smoothing : smoothing_nodes) {
+        smoothing->present(tick);
+    }
+
+    for (ObjectID id : interpolation_resets) {
+        Node* node = Object::cast_to<Node>(ObjectDB::get_instance(id));
+        if (!node) {
+            continue;
+        }
+
+        node->reset_physics_interpolation();
+        for (int i = 0; i < node->get_child_count(); i++) {
+            if (GekkoSmoothing* smoothing = Object::cast_to<GekkoSmoothing>(node->get_child(i))) {
+                smoothing->reset();
+            }
+        }
+    }
+
+    interpolation_resets.clear();
+    presented_tick = tick;
 }
 
 bool GekkoSession::save(int frame, uint8_t* state, uint32_t* state_length, uint32_t* checksum) {
@@ -786,12 +827,15 @@ void GekkoSession::refresh_sync_nodes() {
 
     sync_nodes.clear();
     state_nodes.clear();
+    smoothing_nodes.clear();
 
     std::function<void(Node*)> collect = [&](Node* node) {
         if (GekkoSync* sync = Object::cast_to<GekkoSync>(node)) {
             sync_nodes.push_back(sync);
         } else if (GekkoStateNode* state_node = Object::cast_to<GekkoStateNode>(node)) {
             state_nodes.push_back(state_node);
+        } else if (GekkoSmoothing* smoothing = Object::cast_to<GekkoSmoothing>(node)) {
+            smoothing_nodes.push_back(smoothing);
         }
 
         for (int i = 0; i < node->get_child_count(); i++) {
