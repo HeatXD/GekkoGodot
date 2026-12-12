@@ -27,6 +27,18 @@ func _gekko_tick(input: GekkoInput) -> void:
     position += Vector2(input.get_axis(&"move_x"), input.get_axis(&"move_y")) * 4
 ```
 
+Spectators call `spectate()` once connected to the host, also while a match is running. The host needs a free slot in `max_spectators`.
+
+## Debugging
+
+When a desync is detected, `desync_detected` reports the synced nodes that differ and writes a report to `user://gekko/desync_<tick>.txt`. Online, the peers exchange per node hashes to find them. Local play runs every tick twice in debug builds (`gekko/debug/stress_local_play`), so its reports also name the properties that differ.
+
+| Project setting | Effect |
+| --- | --- |
+| `gekko/debug/tick_log` | Adds the inputs and per node hashes of the last 600 ticks to desync reports. |
+| `gekko/debug/record_matches` | Records every match to `user://gekko/replays/`. Play one back with `start_replay(path)`. |
+| `gekko/debug/overlay` | Shows ping, rollbacks, frames ahead and state size. F3 toggles it in debug builds. |
+
 ## Examples
 
 `examples/2d` is the GekkoGame pong from GekkoNet, rebuilt in Godot for 2 to 4 players. `examples/3d` is a small arena game for 2 to 8 players, built from basic shapes. Pick the player count, then play locally or host and join. Online matches connect every player directly through an ENet mesh, set up by `lobby.gd`.
@@ -39,8 +51,14 @@ Pong uses WASD, the arrow keys, IJKL and the numpad for players 1 to 4. In the a
 godot --headless --path tests/smoke --import
 godot --headless --path tests/smoke -s res://local_test.gd
 godot --headless --path tests/smoke -s res://desync_test.gd
+godot --headless --path tests/smoke -s res://replay_test.gd
 godot --headless --path tests/smoke -s res://online_test.gd -- --host
 godot --headless --path tests/smoke -s res://online_test.gd
+godot --headless --path tests/smoke -s res://online_desync_test.gd -- --host
+godot --headless --path tests/smoke -s res://online_desync_test.gd
+godot --headless --path tests/smoke -s res://spectator_test.gd -- --host
+godot --headless --path tests/smoke -s res://spectator_test.gd
+godot --headless --path tests/smoke -s res://spectator_test.gd -- --spectator
 ```
 
-Run the two online commands in separate terminals.
+Run the commands of each online test in separate terminals, the spectator last.
