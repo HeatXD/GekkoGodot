@@ -18,7 +18,8 @@ The library lands in `addons/gekkonet/bin/` and is copied into every project und
 2. Add a `GekkoSession` to the match scene and give it a `GekkoInputSchema`.
 3. Give every synced entity a `GekkoSync` child, list the properties to save and set the player whose input it receives.
 4. Implement `_gekko_tick(input: GekkoInput)` on the entity.
-5. Call `start()` for local play, or `start_online()` on the host once everyone is connected.
+5. Use `GekkoAnimationPlayer` for animations that affect the game. The session advances and saves it every tick, and its method and audio tracks stay silent while rolling back.
+6. Call `start()` for local play, or `start_online()` on the host once everyone is connected.
 
 ```gdscript
 extends Node2D
@@ -52,6 +53,8 @@ godot --headless --path tests/smoke --import
 godot --headless --path tests/smoke -s res://local_test.gd
 godot --headless --path tests/smoke -s res://desync_test.gd
 godot --headless --path tests/smoke -s res://replay_test.gd
+godot --headless --path tests/smoke -s res://animation_test.gd
+godot --headless --path tests/smoke -s res://animation_method_test.gd
 godot --headless --path tests/smoke -s res://online_test.gd -- --host
 godot --headless --path tests/smoke -s res://online_test.gd
 godot --headless --path tests/smoke -s res://online_desync_test.gd -- --host
