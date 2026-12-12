@@ -15,6 +15,7 @@ func _initialize() -> void:
 	game = Match.new()
 	for mover in game.movers:
 		mover.set_script(JitteryMover)
+		mover.get_node("Sync").ignored = PackedStringArray(["position"])
 		var visual := Node2D.new()
 		visual.name = "Visual"
 		visual.position = Vector2(3, 4)

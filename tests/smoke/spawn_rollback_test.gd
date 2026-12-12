@@ -29,7 +29,9 @@ func _initialize() -> void:
 	spawner.name = "Spawner"
 	director.name = "Director"
 	director.spawner = spawner
-	director.add_child(GekkoSync.new())
+	var sync := GekkoSync.new()
+	sync.ignored = PackedStringArray(["resimulated"])
+	director.add_child(sync)
 	game.add_child(spawner)
 	game.add_child(director)
 	root.add_child(game)

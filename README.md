@@ -39,6 +39,7 @@ When a desync is detected, `desync_detected` reports the synced nodes that diffe
 | `gekko/debug/tick_log` | Adds the inputs and per node hashes of the last 600 ticks to desync reports. |
 | `gekko/debug/record_matches` | Records every match to `user://gekko/replays/`. Play one back with `start_replay(path)`. |
 | `gekko/debug/overlay` | Shows ping, rollbacks, frames ahead and state size. F3 toggles it in debug builds. |
+| `gekko/debug/unsynced_detector` | Warns when a variable changed in `_gekko_tick` is not saved. On by default in debug builds; list display-only variables in `GekkoSync.ignored`. |
 
 ## Examples
 

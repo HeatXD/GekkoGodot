@@ -10,6 +10,7 @@ static const char* STRESS_CHECK_DISTANCE = "gekko/debug/stress_check_distance";
 static const char* TICK_LOG = "gekko/debug/tick_log";
 static const char* RECORD_MATCHES = "gekko/debug/record_matches";
 static const char* OVERLAY = "gekko/debug/overlay";
+static const char* UNSYNCED_DETECTOR = "gekko/debug/unsynced_detector";
 
 static void
 define_setting(const String& name, const Variant& default_value, const PropertyInfo& info) {
@@ -37,6 +38,7 @@ void GekkoSettings::register_defaults() {
     define_setting(TICK_LOG, false, PropertyInfo(Variant::BOOL, TICK_LOG));
     define_setting(RECORD_MATCHES, false, PropertyInfo(Variant::BOOL, RECORD_MATCHES));
     define_setting(OVERLAY, false, PropertyInfo(Variant::BOOL, OVERLAY));
+    define_setting(UNSYNCED_DETECTOR, true, PropertyInfo(Variant::BOOL, UNSYNCED_DETECTOR));
 }
 
 bool GekkoSettings::stress_local_play() {
@@ -61,4 +63,12 @@ bool GekkoSettings::record_matches() {
 
 bool GekkoSettings::overlay() {
     return ProjectSettings::get_singleton()->get_setting(OVERLAY, false);
+}
+
+bool GekkoSettings::unsynced_detector() {
+    if (!OS::get_singleton()->is_debug_build()) {
+        return false;
+    }
+
+    return ProjectSettings::get_singleton()->get_setting(UNSYNCED_DETECTOR, true);
 }

@@ -20,6 +20,7 @@ class GekkoInput : public RefCounted {
     bool is_just_released(const StringName& action) const;
     int get_axis(const StringName& name) const;
     int get_handle() const;
+    PackedByteArray get_bytes() const;
 
   protected:
     static void _bind_methods();

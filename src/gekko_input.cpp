@@ -41,6 +41,12 @@ int GekkoInput::get_handle() const {
     return handle;
 }
 
+PackedByteArray GekkoInput::get_bytes() const {
+    PackedByteArray bytes = current;
+    bytes.append_array(previous);
+    return bytes;
+}
+
 bool GekkoInput::was_pressed(const StringName& action) const {
     return schema.is_valid() && schema->read_button(previous, action);
 }

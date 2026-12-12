@@ -11,6 +11,7 @@ func _initialize() -> void:
 	ProjectSettings.set_setting("gekko/debug/tick_log", true)
 	game = Match.new()
 	game.movers[1].get_child(0).properties = PackedStringArray(["velocity"])
+	game.movers[1].get_child(0).ignored = PackedStringArray(["cell", "position"])
 	game.session.desync_detected.connect(func(desync: Dictionary) -> void: report = desync)
 	root.add_child(game)
 	game.session.start()
