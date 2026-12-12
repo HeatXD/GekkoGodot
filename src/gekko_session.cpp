@@ -228,6 +228,7 @@ void GekkoSession::start_online(const PackedInt32Array& player_peer_ids) {
     message["players"] = players;
     message["seed"] = int64_t(seed);
     message["config"] = describe_config();
+    message["host"] = local_peer;
 
     for (int32_t peer : players) {
         if (peer != local_peer) {
@@ -236,6 +237,23 @@ void GekkoSession::start_online(const PackedInt32Array& player_peer_ids) {
     }
 
     begin(MODE_ONLINE, players, local_peer, seed);
+    start_message = message;
+}
+
+void GekkoSession::spectate(int host_peer) {
+    if (!can_start()) {
+        return;
+    }
+
+    if (router->local_peer() == 0) {
+        UtilityFunctions::push_error("GekkoSession.spectate() needs a connected transport. Set "
+                                     "multiplayer.multiplayer_peer first.");
+        return;
+    }
+
+    Dictionary message;
+    message["type"] = "spectate";
+    router->send_message(host_peer, message);
 }
 
 void GekkoSession::start_replay(const String& path) {
@@ -384,7 +402,7 @@ void GekkoSession::_process(double delta) {
     router->poll();
     handle_messages();
 
-    if (network && mode == MODE_ONLINE) {
+    if (network && (mode == MODE_ONLINE || mode == MODE_SPECTATE)) {
         PacketRouter::ActiveScope scope(*router);
         gekko_network_poll(network->get());
     }
@@ -479,7 +497,8 @@ void GekkoSession::begin(Mode new_mode,
                          int32_t local_peer,
                          uint64_t seed) {
     bool stress = new_mode == MODE_LOCAL && runahead == 0 && GekkoSettings::stress_local_play();
-    network = std::make_unique<NetSession>(stress ? GekkoStressSession : GekkoGameSession);
+    GekkoSessionType type = stress ? GekkoStressSession : GekkoGameSession;
+    network = std::make_unique<NetSession>(new_mode == MODE_SPECTATE ? GekkoSpectateSession : type);
 
     GekkoConfig config{};
     config.num_players = uint8_t(num_players);
@@ -584,6 +603,7 @@ void GekkoSession::stop_with_reason(const String& reason) {
     local_players.clear();
     remote_handles.clear();
     remote_peers.clear();
+    start_message.clear();
     sync_nodes.clear();
     state_nodes.clear();
     smoothing_nodes.clear();
@@ -675,6 +695,8 @@ void GekkoSession::handle_messages() {
         String type = message.body.get("type", "");
         if (type == "start") {
             handle_start_message(message.body);
+        } else if (type == "spectate") {
+            handle_spectate_request(message.peer);
         } else if (type == "desync_hashes") {
             desync_reporter.receive_remote(message.body);
         }
@@ -698,8 +720,9 @@ void GekkoSession::handle_start_message(const Dictionary& message) {
 
     PackedInt32Array players = message.get("players", PackedInt32Array());
     int32_t local_peer = router->local_peer();
+    bool spectating = message.get("spectator", false);
 
-    if (!players.has(local_peer)) {
+    if (!spectating && !players.has(local_peer)) {
         return;
     }
 
@@ -712,7 +735,34 @@ void GekkoSession::handle_start_message(const Dictionary& message) {
         return;
     }
 
-    begin(MODE_ONLINE, players, local_peer, uint64_t(int64_t(message.get("seed", 0))));
+    uint64_t seed = uint64_t(int64_t(message.get("seed", 0)));
+
+    if (spectating) {
+        PackedInt32Array host;
+        host.push_back(message.get("host", 0));
+        begin(MODE_SPECTATE, host, local_peer, seed);
+        return;
+    }
+
+    begin(MODE_ONLINE, players, local_peer, seed);
+}
+
+void GekkoSession::handle_spectate_request(int32_t peer) {
+    if (!network || start_message.is_empty()) {
+        return;
+    }
+
+    int32_t spectator_peer = peer;
+    GekkoNetAddress address{&spectator_peer, sizeof(spectator_peer)};
+    if (gekko_add_actor(network->get(), GekkoSpectator, &address) < 0) {
+        UtilityFunctions::push_warning(
+            vformat("GekkoSession has no free spectator slot for peer %d.", peer));
+        return;
+    }
+
+    Dictionary message = start_message.duplicate();
+    message["spectator"] = true;
+    router->send_message(peer, message);
 }
 
 bool GekkoSession::should_skip_tick() {
@@ -1125,6 +1175,7 @@ void GekkoSession::_bind_methods() {
                          &GekkoSession::start_online,
                          DEFVAL(PackedInt32Array()));
     ClassDB::bind_method(D_METHOD("start_replay", "path"), &GekkoSession::start_replay);
+    ClassDB::bind_method(D_METHOD("spectate", "host_peer"), &GekkoSession::spectate, DEFVAL(1));
     ClassDB::bind_method(D_METHOD("stop"), &GekkoSession::stop);
     ClassDB::bind_method(D_METHOD("is_running"), &GekkoSession::is_running);
     ClassDB::bind_method(D_METHOD("get_mode"), &GekkoSession::get_mode);
@@ -1186,6 +1237,7 @@ void GekkoSession::_bind_methods() {
     BIND_ENUM_CONSTANT(MODE_LOCAL);
     BIND_ENUM_CONSTANT(MODE_ONLINE);
     BIND_ENUM_CONSTANT(MODE_REPLAY);
+    BIND_ENUM_CONSTANT(MODE_SPECTATE);
 
     ADD_SIGNAL(MethodInfo("session_starting"));
     ADD_SIGNAL(MethodInfo("session_started"));
