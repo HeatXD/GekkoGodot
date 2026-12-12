@@ -11,6 +11,9 @@ static const char* TICK_LOG = "gekko/debug/tick_log";
 static const char* RECORD_MATCHES = "gekko/debug/record_matches";
 static const char* OVERLAY = "gekko/debug/overlay";
 static const char* UNSYNCED_DETECTOR = "gekko/debug/unsynced_detector";
+static const char* SIMULATED_LATENCY = "gekko/debug/simulated_latency_ms";
+static const char* SIMULATED_JITTER = "gekko/debug/simulated_jitter_ms";
+static const char* SIMULATED_PACKET_LOSS = "gekko/debug/simulated_packet_loss";
 
 static void
 define_setting(const String& name, const Variant& default_value, const PropertyInfo& info) {
@@ -39,6 +42,18 @@ void GekkoSettings::register_defaults() {
     define_setting(RECORD_MATCHES, false, PropertyInfo(Variant::BOOL, RECORD_MATCHES));
     define_setting(OVERLAY, false, PropertyInfo(Variant::BOOL, OVERLAY));
     define_setting(UNSYNCED_DETECTOR, true, PropertyInfo(Variant::BOOL, UNSYNCED_DETECTOR));
+    define_setting(
+        SIMULATED_LATENCY,
+        0,
+        PropertyInfo(Variant::INT, SIMULATED_LATENCY, PROPERTY_HINT_RANGE, "0,1000,1,suffix:ms"));
+    define_setting(
+        SIMULATED_JITTER,
+        0,
+        PropertyInfo(Variant::INT, SIMULATED_JITTER, PROPERTY_HINT_RANGE, "0,500,1,suffix:ms"));
+    define_setting(
+        SIMULATED_PACKET_LOSS,
+        0,
+        PropertyInfo(Variant::INT, SIMULATED_PACKET_LOSS, PROPERTY_HINT_RANGE, "0,90,1,suffix:%"));
 }
 
 bool GekkoSettings::stress_local_play() {
@@ -71,4 +86,17 @@ bool GekkoSettings::unsynced_detector() {
     }
 
     return ProjectSettings::get_singleton()->get_setting(UNSYNCED_DETECTOR, true);
+}
+
+SimulatedNetwork GekkoSettings::simulated_network() {
+    SimulatedNetwork network;
+    if (!OS::get_singleton()->is_debug_build()) {
+        return network;
+    }
+
+    ProjectSettings* settings = ProjectSettings::get_singleton();
+    network.latency_ms = settings->get_setting(SIMULATED_LATENCY, 0);
+    network.jitter_ms = settings->get_setting(SIMULATED_JITTER, 0);
+    network.packet_loss_percent = settings->get_setting(SIMULATED_PACKET_LOSS, 0);
+    return network;
 }

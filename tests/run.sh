@@ -84,6 +84,7 @@ for test in "$smoke"/*_test.gd; do
 done
 check "smoke unsynced detector" detects_unsynced "$smoke" -s res://unsynced_check.gd
 check "smoke online" online "$smoke" res://online_test.gd "--host" ""
+check "smoke online with 100 ms and 5% loss" online "$smoke" res://online_test.gd "--host --lag" "--lag"
 check "smoke online desync" online "$smoke" res://online_desync_test.gd "--host" ""
 check "smoke spectator" online "$smoke" res://spectator_test.gd "--host" "" "--spectator"
 
