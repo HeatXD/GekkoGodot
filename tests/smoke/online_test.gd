@@ -34,5 +34,6 @@ func _physics_process(_delta: float) -> bool:
 
 	var stats: Dictionary = game.session.get_stats()
 	print("%s tick=%d desyncs=%d rollbacks=%s cells=%s" % ["host" if host else "client", Gekko.tick, game.desyncs, stats.rollback, game.fingerprint()])
+	print("fingerprint=%s" % game.fingerprint())
 	quit(1 if game.desyncs > 0 else 0)
 	return true
