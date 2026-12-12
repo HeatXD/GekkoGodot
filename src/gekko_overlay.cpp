@@ -5,27 +5,47 @@
 
 #include <godot_cpp/classes/input_event_key.hpp>
 #include <godot_cpp/classes/os.hpp>
+#include <godot_cpp/classes/style_box_flat.hpp>
 #include <godot_cpp/classes/viewport.hpp>
 
 using namespace godot;
 
 static const int OVERLAY_LAYER = 128;
 static const Vector2 OVERLAY_MARGIN = Vector2(8, 8);
+static const int PANEL_PADDING = 8;
+static const int FONT_SIZE = 13;
+static const Color PANEL_COLOR = Color(0.05, 0.05, 0.08, 0.8);
+static const char* DESYNC_COLOR = "#ff7366";
+static const char* MODE_NAMES[] = {"idle", "local", "online", "replay", "spectating"};
 
 void GekkoOverlay::_ready() {
     set_layer(OVERLAY_LAYER);
     set_visible(GekkoSettings::overlay());
 
-    label = memnew(Label);
-    label->set_position(OVERLAY_MARGIN);
-    label->add_theme_color_override("font_outline_color", Color(0, 0, 0));
-    label->add_theme_constant_override("outline_size", 4);
-    add_child(label);
+    Ref<StyleBoxFlat> background;
+    background.instantiate();
+    background->set_bg_color(PANEL_COLOR);
+    background->set_corner_radius_all(4);
+    background->set_content_margin_all(PANEL_PADDING);
+
+    panel = memnew(PanelContainer);
+    panel->set_position(OVERLAY_MARGIN);
+    panel->add_theme_stylebox_override("panel", background);
+    add_child(panel);
+
+    label = memnew(RichTextLabel);
+    label->set_use_bbcode(true);
+    label->set_fit_content(true);
+    label->set_autowrap_mode(TextServer::AUTOWRAP_OFF);
+    label->set_scroll_active(false);
+    label->add_theme_font_size_override("normal_font_size", FONT_SIZE);
+    panel->add_child(label);
 }
 
 void GekkoOverlay::_process(double delta) {
     if (is_visible()) {
         label->set_text(describe_stats());
+        panel->reset_size();
     }
 }
 
@@ -48,24 +68,51 @@ String GekkoOverlay::describe_stats() const {
 
     Dictionary stats = session->get_stats();
     Dictionary rollback = stats.get("rollback", Dictionary());
+    int mode = stats["mode"];
+    bool stress = stats["stress"];
 
-    String text = vformat("tick %d\n", stats["tick"]);
-    text += vformat("frames ahead %.1f\n", stats.get("frames_ahead", 0.0));
-    text += vformat("rollbacks %d, last %d, max %d\n",
-                    rollback.get("count", 0),
-                    rollback.get("last", 0),
-                    rollback.get("max", 0));
+    String text = vformat("GekkoNet %s%s, tick %d\n",
+                          MODE_NAMES[mode],
+                          stress ? " (stress test)" : "",
+                          stats["tick"]);
+
+    if (stress) {
+        text += vformat("%d ticks resimulated and checked\n", stats["resimulated_ticks"]);
+    } else {
+        text += vformat("rollbacks %d, last %d, max %d ticks\n",
+                        rollback.get("count", 0),
+                        rollback.get("last", 0),
+                        rollback.get("max", 0));
+        text += vformat("frames ahead %.1f, stalls %d\n",
+                        stats.get("frames_ahead", 0.0),
+                        rollback.get("stalls", 0));
+        text += vformat("input delay %d, runahead %d\n", stats["input_delay"], stats["runahead"]);
+    }
+
     text += vformat("state %d B, peak %d B\n", stats["state_bytes"], stats["state_bytes_peak"]);
+
+    SimulatedNetwork network = GekkoSettings::simulated_network();
+    if (mode == GekkoSession::MODE_ONLINE && network.is_active()) {
+        text += vformat("simulating %d ms +%d ms jitter, %d%% loss\n",
+                        network.latency_ms,
+                        network.jitter_ms,
+                        network.packet_loss_percent);
+    }
 
     Dictionary peers = stats.get("peers", Dictionary());
     Array handles = peers.keys();
     for (int i = 0; i < handles.size(); i++) {
         Dictionary peer = peers[handles[i]];
         text += vformat(
-            "player %d ping %d ms, jitter %.1f ms\n", handles[i], peer["ping"], peer["jitter"]);
+            "P%d ping %d ms, jitter %.1f ms\n", int(handles[i]) + 1, peer["ping"], peer["jitter"]);
     }
 
-    return text;
+    String desync = stats["last_desync"];
+    if (!desync.is_empty()) {
+        text += vformat("[color=%s]%s[/color]", DESYNC_COLOR, desync.replace("[", "[lb]"));
+    }
+
+    return text.strip_edges();
 }
 
 void GekkoOverlay::_bind_methods() {}

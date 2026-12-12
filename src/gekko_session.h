@@ -148,6 +148,7 @@ class GekkoSession : public Node {
     std::unique_ptr<NetSession> network;
     std::unique_ptr<PacketRouter> router;
     Mode mode = MODE_NONE;
+    bool stress = false;
     std::vector<LocalPlayer> local_players;
     std::vector<int> remote_handles;
     std::unordered_map<int, int32_t> remote_peers;
@@ -169,6 +170,8 @@ class GekkoSession : public Node {
     int ticks_since_skip = 0;
     int state_bytes = 0;
     int state_bytes_peak = 0;
+    int resimulated_ticks = 0;
+    String last_desync;
     bool recording = false;
     Dictionary start_message;
     DesyncReporter desync_reporter;

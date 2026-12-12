@@ -2,7 +2,8 @@
 
 #include <godot_cpp/classes/canvas_layer.hpp>
 #include <godot_cpp/classes/input_event.hpp>
-#include <godot_cpp/classes/label.hpp>
+#include <godot_cpp/classes/panel_container.hpp>
+#include <godot_cpp/classes/rich_text_label.hpp>
 
 namespace godot {
 
@@ -20,7 +21,8 @@ class GekkoOverlay : public CanvasLayer {
   private:
     String describe_stats() const;
 
-    Label* label = nullptr;
+    PanelContainer* panel = nullptr;
+    RichTextLabel* label = nullptr;
 };
 
 } // namespace godot
