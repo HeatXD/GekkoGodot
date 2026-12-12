@@ -127,7 +127,7 @@ jobs:
         run: |
           for project in tests/*/ examples/*/; do
             mkdir -p "$project/addons/gekkonet"
-            cp -r addons/gekkonet/bin addons/gekkonet/*.gdextension "$project/addons/gekkonet/"
+            cp -r addons/gekkonet/. "$project/addons/gekkonet/"
           done
 
       - name: Download Godot
