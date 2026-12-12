@@ -8,7 +8,6 @@ extends Node3D
 @onready var address: LineEdit = $Hud/Menu/Address
 @onready var status: Label = $Hud/Status
 @onready var scoreboard: Label = $Hud/Scoreboard
-@onready var stats: Label = $Hud/Stats
 
 
 func _ready() -> void:
@@ -69,15 +68,3 @@ func _process(_delta: float) -> void:
 	for index in arena.scores.size():
 		scores.append("P%d %d" % [index + 1, arena.scores[index]])
 	scoreboard.text = "   ".join(scores)
-
-	if not session.is_running():
-		stats.text = ""
-		return
-
-	var info := session.get_stats()
-	var lines := PackedStringArray(["tick %d" % info.tick])
-	if info.has("rollback"):
-		lines.append("rollbacks %d (avg %.1f)" % [info.rollback.count, info.rollback.avg])
-	for handle in info.get("peers", {}):
-		lines.append("P%d ping %d ms" % [handle + 1, info.peers[handle].ping])
-	stats.text = "\n".join(lines)

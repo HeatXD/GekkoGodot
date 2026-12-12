@@ -7,7 +7,6 @@ extends Node2D
 @onready var player_count: SpinBox = $Hud/Menu/PlayerCount
 @onready var address: LineEdit = $Hud/Menu/Address
 @onready var status: Label = $Hud/Status
-@onready var stats: Label = $Hud/Stats
 
 
 func _ready() -> void:
@@ -61,17 +60,3 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"ui_cancel"):
 		multiplayer.multiplayer_peer = null
 		get_tree().reload_current_scene()
-
-
-func _process(_delta: float) -> void:
-	if not session.is_running():
-		stats.text = ""
-		return
-
-	var info := session.get_stats()
-	var lines := PackedStringArray(["tick %d" % info.tick])
-	if info.has("rollback"):
-		lines.append("rollbacks %d (avg %.1f)" % [info.rollback.count, info.rollback.avg])
-	for handle in info.get("peers", {}):
-		lines.append("P%d ping %d ms" % [handle + 1, info.peers[handle].ping])
-	stats.text = "\n".join(lines)

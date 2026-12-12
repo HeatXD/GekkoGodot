@@ -38,3 +38,7 @@ common/physics_ticks_per_second=60
 [rendering]
 
 environment/defaults/default_clear_color=Color(0, 0, 0, 1)
+
+[gekko]
+
+debug/overlay=true

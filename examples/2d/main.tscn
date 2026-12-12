@@ -75,11 +75,6 @@ offset_top = 560.0
 offset_right = 584.0
 offset_bottom = 584.0
 
-[node name="Stats" type="Label" parent="Hud"]
-offset_left = 16.0
-offset_top = 16.0
-offset_right = 300.0
-offset_bottom = 120.0
 
 [connection signal="session_starting" from="Session" to="." method="_on_session_starting"]
 [connection signal="session_stopped" from="Session" to="." method="_on_session_stopped"]
