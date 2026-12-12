@@ -1,0 +1,16 @@
+[configuration]
+
+entry_symbol = "gekkonet_library_init"
+compatibility_minimum = "4.8"
+reloadable = false
+
+[libraries]
+
+windows.debug.x86_64 = "res://addons/gekkonet/bin/libgekkonet.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://addons/gekkonet/bin/libgekkonet.windows.template_release.x86_64.dll"
+linux.debug.x86_64 = "res://addons/gekkonet/bin/libgekkonet.linux.template_debug.x86_64.so"
+linux.release.x86_64 = "res://addons/gekkonet/bin/libgekkonet.linux.template_release.x86_64.so"
+linux.debug.arm64 = "res://addons/gekkonet/bin/libgekkonet.linux.template_debug.arm64.so"
+linux.release.arm64 = "res://addons/gekkonet/bin/libgekkonet.linux.template_release.arm64.so"
+macos.debug = "res://addons/gekkonet/bin/libgekkonet.macos.template_debug.framework"
+macos.release = "res://addons/gekkonet/bin/libgekkonet.macos.template_release.framework"

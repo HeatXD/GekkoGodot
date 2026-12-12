@@ -1,0 +1,14 @@
+.sconsign.dblite
+*.obj
+*.o
+*.os
+*.lib
+*.exp
+*.pdb
+*.ilk
+addons/gekkonet/bin/
+examples/*/addons/gekkonet/
+.godot/
+.godot-bin/
+*.gen.cpp
+tests/*/addons/gekkonet/
