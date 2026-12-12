@@ -3,6 +3,8 @@
 #include "gekko_input.h"
 
 #include <godot_cpp/classes/node.hpp>
+#include <map>
+#include <vector>
 
 namespace godot {
 
@@ -19,6 +21,9 @@ class GekkoSync : public Node {
     void set_active(bool value);
     bool is_active() const;
 
+    void set_ignored(const PackedStringArray& value);
+    PackedStringArray get_ignored() const;
+
     void tick(const Ref<GekkoInput>& input);
     Array save_state() const;
     void load_state(const Array& state);
@@ -30,9 +35,25 @@ class GekkoSync : public Node {
     void _notification(int what);
 
   private:
+    struct TickRecord {
+        Array saved;
+        PackedByteArray input;
+        Dictionary watched;
+    };
+
+    Dictionary read_watched();
+    void check_unsynced(int frame, const Ref<GekkoInput>& input, const Dictionary& before);
+    void report_unsynced(const StringName& name) const;
+
     PackedStringArray properties;
+    PackedStringArray ignored;
     int player = -1;
     bool active = true;
+
+    std::vector<StringName> watched_names;
+    bool watched_names_ready = false;
+    std::map<int, TickRecord> history;
+    const void* history_session = nullptr;
 };
 
 } // namespace godot

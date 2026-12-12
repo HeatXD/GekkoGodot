@@ -9,4 +9,5 @@ class GekkoSettings {
     static bool tick_log();
     static bool record_matches();
     static bool overlay();
+    static bool unsynced_detector();
 };

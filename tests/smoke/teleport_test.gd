@@ -20,6 +20,7 @@ func _initialize() -> void:
 
 	var sync := GekkoSync.new()
 	sync.properties = PackedStringArray(["x"])
+	sync.ignored = PackedStringArray(["position"])
 	teleporter.add_child(sync)
 	var visual := Node3D.new()
 	visual.name = "Visual"

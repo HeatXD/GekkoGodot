@@ -23,12 +23,21 @@ check() {
     fi
 }
 
+unsynced="is not saved"
+
 single() {
     local log="$logs/single.log"
     run "$@" >"$log" 2>&1
     local status=$?
     tail -n 3 "$log" | grep -vE "^\s*$"
+    grep "$unsynced" "$log" && status=1
     return $status
+}
+
+detects_unsynced() {
+    local log="$logs/unsynced.log"
+    run "$@" >"$log" 2>&1 || return 1
+    grep "$unsynced" "$log" | grep -q "combo" && ! grep "$unsynced" "$log" | grep -vq "combo"
 }
 
 online() {
@@ -49,6 +58,7 @@ online() {
     done
 
     tail -qn 3 "$logs"/peer*.log | grep -vE "^\s*$|^fingerprint="
+    grep -h "$unsynced" "$logs"/peer*.log && status=1
     local fingerprints
     fingerprints=$(grep -h "^fingerprint=" "$logs"/peer*.log | sort -u | wc -l)
     rm -f "$logs"/peer*.log
@@ -72,6 +82,7 @@ for test in "$smoke"/*_test.gd; do
     esac
     check "smoke $name" single "$smoke" -s "res://$name.gd"
 done
+check "smoke unsynced detector" detects_unsynced "$smoke" -s res://unsynced_check.gd
 check "smoke online" online "$smoke" res://online_test.gd "--host" ""
 check "smoke online desync" online "$smoke" res://online_desync_test.gd "--host" ""
 check "smoke spectator" online "$smoke" res://spectator_test.gd "--host" "" "--spectator"

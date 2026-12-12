@@ -25,6 +25,7 @@ func _init(animation := &"slide", switch_animations := true) -> void:
 	add_child(player)
 
 	sync.properties = PackedStringArray(["total", "position"])
+	sync.ignored = PackedStringArray(["resimulated_ticks"])
 	add_child(sync)
 
 
