@@ -497,6 +497,7 @@ void GekkoSession::begin(Mode new_mode,
     sync_nodes_changed = true;
 
     Gekko::get_singleton()->set_running_session(this);
+    emit_signal("session_starting");
 
     if (mode == MODE_LOCAL) {
         started = true;
@@ -574,17 +575,19 @@ void GekkoSession::handle_start_message(const Dictionary& message) {
         return;
     }
 
-    String mismatch = find_config_mismatch(message.get("config", Dictionary()));
-    if (!mismatch.is_empty()) {
-        UtilityFunctions::push_error("GekkoSession cannot join: " + mismatch + ".");
-        emit_signal("session_stopped", mismatch);
-        return;
-    }
-
     PackedInt32Array players = message.get("players", PackedInt32Array());
     int32_t local_peer = router->local_peer();
 
     if (!players.has(local_peer)) {
+        return;
+    }
+
+    set_num_players(players.size());
+
+    String mismatch = find_config_mismatch(message.get("config", Dictionary()));
+    if (!mismatch.is_empty()) {
+        UtilityFunctions::push_error("GekkoSession cannot join: " + mismatch + ".");
+        emit_signal("session_stopped", mismatch);
         return;
     }
 
@@ -950,6 +953,7 @@ void GekkoSession::_bind_methods() {
     BIND_ENUM_CONSTANT(MODE_LOCAL);
     BIND_ENUM_CONSTANT(MODE_ONLINE);
 
+    ADD_SIGNAL(MethodInfo("session_starting"));
     ADD_SIGNAL(MethodInfo("session_started"));
     ADD_SIGNAL(MethodInfo("session_stopped", PropertyInfo(Variant::STRING, "reason")));
     ADD_SIGNAL(MethodInfo("player_syncing",
