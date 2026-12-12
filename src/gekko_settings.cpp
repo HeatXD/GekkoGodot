@@ -7,6 +7,7 @@ using namespace godot;
 
 static const char* STRESS_LOCAL_PLAY = "gekko/debug/stress_local_play";
 static const char* STRESS_CHECK_DISTANCE = "gekko/debug/stress_check_distance";
+static const char* TICK_LOG = "gekko/debug/tick_log";
 
 static void
 define_setting(const String& name, const Variant& default_value, const PropertyInfo& info) {
@@ -31,6 +32,7 @@ void GekkoSettings::register_defaults() {
     define_setting(STRESS_CHECK_DISTANCE,
                    7,
                    PropertyInfo(Variant::INT, STRESS_CHECK_DISTANCE, PROPERTY_HINT_RANGE, "1,30"));
+    define_setting(TICK_LOG, false, PropertyInfo(Variant::BOOL, TICK_LOG));
 }
 
 bool GekkoSettings::stress_local_play() {
@@ -43,4 +45,8 @@ bool GekkoSettings::stress_local_play() {
 
 int GekkoSettings::stress_check_distance() {
     return ProjectSettings::get_singleton()->get_setting(STRESS_CHECK_DISTANCE, 7);
+}
+
+bool GekkoSettings::tick_log() {
+    return ProjectSettings::get_singleton()->get_setting(TICK_LOG, false);
 }

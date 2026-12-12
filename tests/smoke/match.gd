@@ -17,6 +17,7 @@ func _init(input_pattern := 0, synced := PackedStringArray(["velocity", "cell"])
 		var mover := Mover.new()
 		mover.name = "Mover%d" % player
 		var sync := GekkoSync.new()
+		sync.name = "Sync"
 		sync.properties = synced
 		sync.player = player
 		mover.add_child(sync)

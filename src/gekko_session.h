@@ -1,5 +1,6 @@
 #pragma once
 
+#include "desync_reporter.h"
 #include "deterministic_random.h"
 #include "gekko_input.h"
 #include "gekko_input_schema.h"
@@ -7,6 +8,7 @@
 
 #include <godot_cpp/classes/node.hpp>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 namespace godot {
@@ -105,6 +107,8 @@ class GekkoSession : public Node {
     void add_local_inputs();
     void handle_game_events();
     void handle_session_events();
+    void report_desync(const Dictionary& report);
+    void emit_desync_report(const Dictionary& report);
 
     void present();
     void advance(int frame, const uint8_t* inputs, bool rolling_back, bool running_ahead);
@@ -137,6 +141,7 @@ class GekkoSession : public Node {
     Mode mode = MODE_NONE;
     std::vector<LocalPlayer> local_players;
     std::vector<int> remote_handles;
+    std::unordered_map<int, int32_t> remote_peers;
     std::vector<GekkoSync*> sync_nodes;
     std::vector<GekkoStateNode*> state_nodes;
     std::vector<GekkoSmoothing*> smoothing_nodes;
@@ -154,6 +159,7 @@ class GekkoSession : public Node {
     int ticks_since_skip = 0;
     int state_bytes = 0;
     int state_bytes_peak = 0;
+    DesyncReporter desync_reporter;
 };
 
 } // namespace godot
