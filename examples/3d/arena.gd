@@ -27,6 +27,23 @@ static func is_over_platform(point: Vector3i) -> bool:
 	return point.x * point.x + point.z * point.z <= PLATFORM_RADIUS * PLATFORM_RADIUS
 
 
+static func integer_sqrt(value: int) -> int:
+	var root := 0
+	var bit := 1 << 62
+	while bit > value:
+		bit >>= 2
+
+	while bit != 0:
+		if value >= root + bit:
+			value -= root + bit
+			root = (root >> 1) + bit
+		else:
+			root >>= 1
+		bit >>= 2
+
+	return root
+
+
 func spawn_players(count: int) -> void:
 	scores.resize(count)
 	scores.fill(0)
@@ -68,7 +85,7 @@ func bump(first: Node3D, second: Node3D) -> bool:
 		return false
 
 	var direction := Vector2i(offset.x, offset.z)
-	var distance := int(sqrt(float(distance_squared)))
+	var distance := integer_sqrt(distance_squared)
 	if distance == 0:
 		direction = Vector2i(1, 0)
 		distance = 1
