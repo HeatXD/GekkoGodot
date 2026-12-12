@@ -86,6 +86,7 @@ check "smoke unsynced detector" detects_unsynced "$smoke" -s res://unsynced_chec
 check "smoke online" online "$smoke" res://online_test.gd "--host" ""
 check "smoke online with 100 ms and 5% loss" online "$smoke" res://online_test.gd "--host --lag" "--lag"
 check "smoke online desync" online "$smoke" res://online_desync_test.gd "--host" ""
+check "smoke match log finds the desync" single "$smoke" -s res://match_log_check.gd
 check "smoke spectator" online "$smoke" res://spectator_test.gd "--host" "" "--spectator"
 
 check "pong local 4 players" single "$root/examples/2d" -s "$match" -- local 4 900
