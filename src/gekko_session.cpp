@@ -319,6 +319,11 @@ Dictionary GekkoSession::get_stats() const {
     stats["mode"] = mode;
     stats["state_bytes"] = state_bytes;
     stats["state_bytes_peak"] = state_bytes_peak;
+    stats["stress"] = stress;
+    stats["resimulated_ticks"] = resimulated_ticks;
+    stats["input_delay"] = input_delay;
+    stats["runahead"] = runahead;
+    stats["last_desync"] = last_desync;
 
     if (!network) {
         return stats;
@@ -502,7 +507,9 @@ void GekkoSession::begin(Mode new_mode,
                          const PackedInt32Array& players,
                          int32_t local_peer,
                          uint64_t seed) {
-    bool stress = new_mode == MODE_LOCAL && runahead == 0 && GekkoSettings::stress_local_play();
+    stress = new_mode == MODE_LOCAL && runahead == 0 && GekkoSettings::stress_local_play();
+    resimulated_ticks = 0;
+    last_desync = String();
     GekkoSessionType type = stress ? GekkoStressSession : GekkoGameSession;
     network = std::make_unique<NetSession>(new_mode == MODE_SPECTATE ? GekkoSpectateSession : type);
 
@@ -933,11 +940,11 @@ void GekkoSession::emit_desync_report(const Dictionary& report) {
         paths.push_back(Dictionary(nodes[i])["path"]);
     }
 
-    UtilityFunctions::push_error(
-        vformat("Desync at tick %d differs in %s. Report: %s",
-                report["tick"],
-                paths.is_empty() ? String("no synced node") : String(", ").join(paths),
-                report["file"]));
+    last_desync = vformat("Desync at tick %d differs in %s. Report: %s",
+                          report["tick"],
+                          paths.is_empty() ? String("no synced node") : String(", ").join(paths),
+                          report["file"]);
+    UtilityFunctions::push_error(last_desync);
     emit_signal("desync_detected", report);
 }
 
@@ -947,6 +954,9 @@ void GekkoSession::advance(int frame,
                            bool running_ahead) {
     tick = frame;
     resimulating = rolling_back || running_ahead;
+    if (rolling_back) {
+        resimulated_ticks++;
+    }
 
     int input_size = input_schema->get_input_size();
     for (int handle = 0; handle < num_players; handle++) {
