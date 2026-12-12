@@ -1,6 +1,7 @@
 #include "gekko_session.h"
 
 #include "gekko.h"
+#include "gekko_overlay.h"
 #include "gekko_peer_transport.h"
 #include "gekko_settings.h"
 #include "gekko_smoothing.h"
@@ -392,6 +393,10 @@ void GekkoSession::_ready() {
     }
 
     attach_transport();
+
+    if (OS::get_singleton()->is_debug_build() || GekkoSettings::overlay()) {
+        add_child(memnew(GekkoOverlay), false, INTERNAL_MODE_FRONT);
+    }
 
     if (autostart) {
         callable_mp(this, &GekkoSession::start).call_deferred();

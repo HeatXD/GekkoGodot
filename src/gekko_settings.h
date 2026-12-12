@@ -8,4 +8,5 @@ class GekkoSettings {
     static int stress_check_distance();
     static bool tick_log();
     static bool record_matches();
+    static bool overlay();
 };
