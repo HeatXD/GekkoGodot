@@ -87,3 +87,8 @@ uint32_t StateCodec::checksum(const PackedByteArray& encoded) {
 
     return crc32(encoded.ptr() + sizeof(StateHeader), encoded.size() - sizeof(StateHeader));
 }
+
+uint32_t StateCodec::hash(const Variant& value) {
+    PackedByteArray bytes = UtilityFunctions::var_to_bytes(value);
+    return crc32(bytes.ptr(), bytes.size());
+}

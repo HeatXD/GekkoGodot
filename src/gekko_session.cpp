@@ -457,6 +457,7 @@ void GekkoSession::begin(Mode new_mode,
 
     local_players.clear();
     remote_handles.clear();
+    remote_peers.clear();
 
     if (new_mode == MODE_LOCAL) {
         for (int i = 0; i < num_players; i++) {
@@ -478,7 +479,9 @@ void GekkoSession::begin(Mode new_mode,
 
             int32_t remote_peer = peer;
             GekkoNetAddress address{&remote_peer, sizeof(remote_peer)};
-            remote_handles.push_back(gekko_add_actor(network->get(), GekkoRemotePlayer, &address));
+            int handle = gekko_add_actor(network->get(), GekkoRemotePlayer, &address);
+            remote_handles.push_back(handle);
+            remote_peers[handle] = remote_peer;
         }
     }
 
@@ -506,6 +509,7 @@ void GekkoSession::begin(Mode new_mode,
     started = false;
     ticks_since_skip = 0;
     sync_nodes_changed = true;
+    desync_reporter.reset(GekkoSettings::tick_log());
 
     Gekko::get_singleton()->set_running_session(this);
     emit_signal("session_starting");
@@ -530,6 +534,7 @@ void GekkoSession::stop_with_reason(const String& reason) {
     mode = MODE_NONE;
     local_players.clear();
     remote_handles.clear();
+    remote_peers.clear();
     sync_nodes.clear();
     state_nodes.clear();
     smoothing_nodes.clear();
@@ -572,9 +577,16 @@ String GekkoSession::find_config_mismatch(const Dictionary& host_config) const {
 
 void GekkoSession::handle_messages() {
     for (const GekkoMessage& message : router->take_messages()) {
-        if (String(message.body.get("type", "")) == "start") {
+        String type = message.body.get("type", "");
+        if (type == "start") {
             handle_start_message(message.body);
+        } else if (type == "desync_hashes") {
+            desync_reporter.receive_remote(message.body);
         }
+    }
+
+    for (const Dictionary& report : desync_reporter.take_finished(sync_root())) {
+        emit_desync_report(report);
     }
 }
 
@@ -713,20 +725,55 @@ void GekkoSession::handle_session_events() {
             report["handle"] = event->data.desynced.remote_handle;
             report["local_checksum"] = event->data.desynced.local_checksum;
             report["remote_checksum"] = event->data.desynced.remote_checksum;
-
-            UtilityFunctions::push_error(
-                vformat("Desync at tick %d with player %d: checksum %x here, %x there.",
-                        report["tick"],
-                        report["handle"],
-                        report["local_checksum"],
-                        report["remote_checksum"]));
-            emit_signal("desync_detected", report);
+            report_desync(report);
             break;
         }
         default:
             break;
         }
     }
+}
+
+void GekkoSession::report_desync(const Dictionary& report) {
+    if (desync_reporter.has_reported()) {
+        return;
+    }
+
+    UtilityFunctions::push_error(
+        vformat("Desync at tick %d with player %d: checksum %x here, %x there.",
+                report["tick"],
+                report["handle"],
+                report["local_checksum"],
+                report["remote_checksum"]));
+
+    if (mode == MODE_LOCAL) {
+        emit_desync_report(desync_reporter.compare_resimulation(report, sync_root()));
+        return;
+    }
+
+    auto peer = remote_peers.find(int(report["handle"]));
+    if (peer != remote_peers.end()) {
+        router->send_message(peer->second,
+                             desync_reporter.describe_hashes(
+                                 report["tick"], uint32_t(int64_t(report["local_checksum"]))));
+    }
+
+    desync_reporter.await_remote(report);
+}
+
+void GekkoSession::emit_desync_report(const Dictionary& report) {
+    PackedStringArray paths;
+    Array nodes = report["nodes"];
+    for (int i = 0; i < nodes.size(); i++) {
+        paths.push_back(Dictionary(nodes[i])["path"]);
+    }
+
+    UtilityFunctions::push_error(
+        vformat("Desync at tick %d differs in %s. Report: %s",
+                report["tick"],
+                paths.is_empty() ? String("no synced node") : String(", ").join(paths),
+                report["file"]));
+    emit_signal("desync_detected", report);
 }
 
 void GekkoSession::advance(int frame,
@@ -788,7 +835,8 @@ void GekkoSession::present() {
 }
 
 bool GekkoSession::save(int frame, uint8_t* state, uint32_t* state_length, uint32_t* checksum) {
-    PackedByteArray encoded = StateCodec::encode(frame, collect_state());
+    Array body = collect_state();
+    PackedByteArray encoded = StateCodec::encode(frame, body);
 
     state_bytes = int(encoded.size());
     state_bytes_peak = std::max(state_bytes_peak, state_bytes);
@@ -807,6 +855,7 @@ bool GekkoSession::save(int frame, uint8_t* state, uint32_t* state_length, uint3
     std::memcpy(state, encoded.ptr(), encoded.size());
     *state_length = uint32_t(encoded.size());
     *checksum = StateCodec::checksum(encoded);
+    desync_reporter.record_save(frame, *checksum, encoded, body);
     return true;
 }
 

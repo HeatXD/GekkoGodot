@@ -6,4 +6,5 @@ class GekkoSettings {
 
     static bool stress_local_play();
     static int stress_check_distance();
+    static bool tick_log();
 };

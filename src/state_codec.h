@@ -11,6 +11,7 @@ class StateCodec {
     static PackedByteArray encode(int32_t tick, const Array& body);
     static bool decode(const uint8_t* data, uint32_t length, Array& body);
     static uint32_t checksum(const PackedByteArray& encoded);
+    static uint32_t hash(const Variant& value);
 };
 
 } // namespace godot
