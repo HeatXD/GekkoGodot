@@ -1,0 +1,38 @@
+#pragma once
+
+#include "gekko_input.h"
+
+#include <godot_cpp/classes/node.hpp>
+
+namespace godot {
+
+class GekkoSync : public Node {
+    GDCLASS(GekkoSync, Node)
+
+  public:
+    void set_properties(const PackedStringArray& value);
+    PackedStringArray get_properties() const;
+
+    void set_player(int value);
+    int get_player() const;
+
+    void set_active(bool value);
+    bool is_active() const;
+
+    void tick(const Ref<GekkoInput>& input);
+    Array save_state() const;
+    void load_state(const Array& state);
+
+    PackedStringArray _get_configuration_warnings() const override;
+
+  protected:
+    static void _bind_methods();
+    void _notification(int what);
+
+  private:
+    PackedStringArray properties;
+    int player = -1;
+    bool active = true;
+};
+
+} // namespace godot

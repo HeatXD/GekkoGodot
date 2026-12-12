@@ -1,0 +1,966 @@
+#include "gekko_session.h"
+
+#include "gekko.h"
+#include "gekko_peer_transport.h"
+#include "gekko_settings.h"
+#include "gekko_sync.h"
+#include "net_session.h"
+#include "packet_router.h"
+#include "state_codec.h"
+
+#include <algorithm>
+#include <cstring>
+#include <functional>
+#include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/multiplayer_api.hpp>
+#include <godot_cpp/classes/time.hpp>
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
+
+namespace godot {
+
+static const int MAX_INPUT_BYTES_PER_PACKET = 1024;
+static const float FRAMES_AHEAD_BEFORE_SKIPPING = 1.0f;
+static const int MIN_TICKS_BETWEEN_SKIPS = 10;
+
+static uint64_t make_seed() {
+    return Time::get_singleton()->get_ticks_usec() ^
+           (uint64_t(Time::get_singleton()->get_unix_time_from_system()) << 20);
+}
+
+GekkoSession::GekkoSession() : router(std::make_unique<PacketRouter>()) {
+    local_action_prefixes.push_back("p1_");
+    local_action_prefixes.push_back("p2_");
+}
+
+GekkoSession::~GekkoSession() = default;
+
+void GekkoSession::set_input_schema(const Ref<GekkoInputSchema>& value) {
+    input_schema = value;
+    update_configuration_warnings();
+}
+
+Ref<GekkoInputSchema> GekkoSession::get_input_schema() const {
+    return input_schema;
+}
+
+void GekkoSession::set_num_players(int value) {
+    num_players = value;
+    update_configuration_warnings();
+}
+
+int GekkoSession::get_num_players() const {
+    return num_players;
+}
+
+void GekkoSession::set_max_spectators(int value) {
+    max_spectators = value;
+}
+
+int GekkoSession::get_max_spectators() const {
+    return max_spectators;
+}
+
+void GekkoSession::set_input_delay(int value) {
+    input_delay = value;
+
+    if (!network) {
+        return;
+    }
+
+    for (const LocalPlayer& player : local_players) {
+        gekko_set_local_delay(network->get(), player.handle, uint8_t(input_delay));
+    }
+}
+
+int GekkoSession::get_input_delay() const {
+    return input_delay;
+}
+
+void GekkoSession::set_runahead(int value) {
+    runahead = value;
+
+    if (network) {
+        gekko_set_runahead(network->get(), uint8_t(runahead));
+    }
+}
+
+int GekkoSession::get_runahead() const {
+    return runahead;
+}
+
+void GekkoSession::set_prediction_window(int value) {
+    prediction_window = value;
+
+    if (network) {
+        gekko_set_input_prediction_window(network->get(), uint8_t(prediction_window));
+    }
+}
+
+int GekkoSession::get_prediction_window() const {
+    return prediction_window;
+}
+
+void GekkoSession::set_spectator_delay(int value) {
+    spectator_delay = value;
+}
+
+int GekkoSession::get_spectator_delay() const {
+    return spectator_delay;
+}
+
+void GekkoSession::set_limited_saving(bool value) {
+    limited_saving = value;
+}
+
+bool GekkoSession::is_limited_saving() const {
+    return limited_saving;
+}
+
+void GekkoSession::set_desync_detection(bool value) {
+    desync_detection = value;
+}
+
+bool GekkoSession::is_desync_detection() const {
+    return desync_detection;
+}
+
+void GekkoSession::set_max_state_bytes(int value) {
+    max_state_bytes = value;
+}
+
+int GekkoSession::get_max_state_bytes() const {
+    return max_state_bytes;
+}
+
+void GekkoSession::set_disconnect_timeout_ms(int value) {
+    disconnect_timeout_ms = value;
+
+    if (network) {
+        gekko_set_disconnect_timeout(network->get(), uint32_t(disconnect_timeout_ms));
+    }
+}
+
+int GekkoSession::get_disconnect_timeout_ms() const {
+    return disconnect_timeout_ms;
+}
+
+void GekkoSession::set_local_action_prefixes(const PackedStringArray& value) {
+    local_action_prefixes = value;
+}
+
+PackedStringArray GekkoSession::get_local_action_prefixes() const {
+    return local_action_prefixes;
+}
+
+void GekkoSession::set_autostart(bool value) {
+    autostart = value;
+}
+
+bool GekkoSession::is_autostart() const {
+    return autostart;
+}
+
+void GekkoSession::set_transport(const Ref<GekkoTransport>& value) {
+    transport = value;
+
+    if (is_inside_tree() && !Engine::get_singleton()->is_editor_hint()) {
+        attach_transport();
+    }
+}
+
+Ref<GekkoTransport> GekkoSession::get_transport() const {
+    return transport;
+}
+
+void GekkoSession::start() {
+    if (!can_start()) {
+        return;
+    }
+
+    begin(MODE_LOCAL, PackedInt32Array(), 0, make_seed());
+}
+
+void GekkoSession::start_online(const PackedInt32Array& player_peer_ids) {
+    if (!can_start()) {
+        return;
+    }
+
+    int32_t local_peer = router->local_peer();
+    if (local_peer == 0) {
+        UtilityFunctions::push_error("GekkoSession.start_online() needs a connected transport. Set "
+                                     "multiplayer.multiplayer_peer first.");
+        return;
+    }
+
+    PackedInt32Array players = player_peer_ids;
+
+    if (players.is_empty()) {
+        if (!get_multiplayer()->is_server()) {
+            UtilityFunctions::push_error("Only the host calls GekkoSession.start_online().");
+            return;
+        }
+
+        players.push_back(local_peer);
+        for (int32_t peer : get_multiplayer()->get_peers()) {
+            if (players.size() < num_players) {
+                players.push_back(peer);
+            }
+        }
+    }
+
+    if (players.size() != num_players) {
+        UtilityFunctions::push_error(vformat(
+            "GekkoSession needs %d players but %d are connected.", num_players, players.size()));
+        return;
+    }
+
+    uint64_t seed = make_seed();
+
+    Dictionary message;
+    message["type"] = "start";
+    message["players"] = players;
+    message["seed"] = int64_t(seed);
+    message["config"] = describe_config();
+
+    for (int32_t peer : players) {
+        if (peer != local_peer) {
+            router->send_message(peer, message);
+        }
+    }
+
+    begin(MODE_ONLINE, players, local_peer, seed);
+}
+
+void GekkoSession::stop() {
+    stop_with_reason("stopped");
+}
+
+bool GekkoSession::is_running() const {
+    return network != nullptr;
+}
+
+GekkoSession::Mode GekkoSession::get_mode() const {
+    return mode;
+}
+
+PackedInt32Array GekkoSession::get_local_handles() const {
+    PackedInt32Array handles;
+    for (const LocalPlayer& player : local_players) {
+        handles.push_back(player.handle);
+    }
+    return handles;
+}
+
+Dictionary GekkoSession::get_stats() const {
+    Dictionary stats;
+    stats["tick"] = tick;
+    stats["mode"] = mode;
+    stats["state_bytes"] = state_bytes;
+    stats["state_bytes_peak"] = state_bytes_peak;
+
+    if (!network) {
+        return stats;
+    }
+
+    stats["frames_ahead"] = gekko_frames_ahead(network->get());
+
+    GekkoRollbackStats rollbacks{};
+    gekko_rollback_stats(network->get(), &rollbacks);
+
+    Dictionary rollback;
+    rollback["count"] = rollbacks.total_count;
+    rollback["last"] = rollbacks.last_frames;
+    rollback["avg"] = rollbacks.avg_frames;
+    rollback["max"] = rollbacks.max_frames;
+    rollback["stalls"] = rollbacks.total_stalls;
+    stats["rollback"] = rollback;
+
+    Dictionary peers;
+    for (int handle : remote_handles) {
+        GekkoNetworkStats network_stats{};
+        gekko_network_stats(network->get(), handle, &network_stats);
+
+        Dictionary peer;
+        peer["ping"] = network_stats.last_ping;
+        peer["avg_ping"] = network_stats.avg_ping;
+        peer["jitter"] = network_stats.jitter;
+        peer["kb_sent"] = network_stats.kb_sent;
+        peer["kb_received"] = network_stats.kb_received;
+        peers[handle] = peer;
+    }
+    stats["peers"] = peers;
+
+    return stats;
+}
+
+int GekkoSession::get_tick() const {
+    return tick;
+}
+
+bool GekkoSession::is_resimulating() const {
+    return resimulating;
+}
+
+Ref<GekkoInput> GekkoSession::get_input(int handle) const {
+    PackedByteArray previous;
+    if (handle >= 0 && handle < int(previous_inputs.size())) {
+        previous = previous_inputs[handle];
+    }
+
+    return GekkoInput::create(input_schema, handle, input_of(handle), previous);
+}
+
+DeterministicRandom& GekkoSession::get_random() {
+    return random;
+}
+
+void GekkoSession::mark_sync_nodes_changed() {
+    sync_nodes_changed = true;
+}
+
+void GekkoSession::_ready() {
+    if (Engine::get_singleton()->is_editor_hint()) {
+        set_process(false);
+        set_physics_process(false);
+        return;
+    }
+
+    attach_transport();
+
+    if (autostart) {
+        callable_mp(this, &GekkoSession::start).call_deferred();
+    }
+}
+
+void GekkoSession::_process(double delta) {
+    router->poll();
+    handle_messages();
+
+    if (network && mode == MODE_ONLINE) {
+        PacketRouter::ActiveScope scope(*router);
+        gekko_network_poll(network->get());
+    }
+}
+
+void GekkoSession::_physics_process(double delta) {
+    if (!network) {
+        return;
+    }
+
+    router->poll();
+
+    if (should_skip_tick()) {
+        PacketRouter::ActiveScope scope(*router);
+        gekko_network_poll(network->get());
+        return;
+    }
+
+    add_local_inputs();
+    handle_game_events();
+
+    if (network) {
+        handle_session_events();
+    }
+}
+
+void GekkoSession::_exit_tree() {
+    if (Engine::get_singleton()->is_editor_hint()) {
+        return;
+    }
+
+    stop();
+    router->detach();
+}
+
+PackedStringArray GekkoSession::_get_configuration_warnings() const {
+    PackedStringArray warnings;
+
+    if (input_schema.is_null()) {
+        warnings.push_back("Assign a GekkoInputSchema so the session knows which inputs to send.");
+        return warnings;
+    }
+
+    int bytes = input_schema->get_input_size() * num_players;
+    if (bytes > MAX_INPUT_BYTES_PER_PACKET) {
+        warnings.push_back(vformat("Input for all players is %d bytes; GekkoNet allows at most %d.",
+                                   bytes,
+                                   MAX_INPUT_BYTES_PER_PACKET));
+    }
+
+    return warnings;
+}
+
+bool GekkoSession::can_start() const {
+    if (Engine::get_singleton()->is_editor_hint()) {
+        return false;
+    }
+
+    if (network) {
+        UtilityFunctions::push_error("GekkoSession is already running. Call stop() first.");
+        return false;
+    }
+
+    if (input_schema.is_null()) {
+        UtilityFunctions::push_error("GekkoSession needs an input_schema before it can start.");
+        return false;
+    }
+
+    int bytes = input_schema->get_input_size() * num_players;
+    if (bytes > MAX_INPUT_BYTES_PER_PACKET) {
+        UtilityFunctions::push_error(vformat("GekkoSession cannot start: input for all players is "
+                                             "%d bytes, at most %d fit a packet.",
+                                             bytes,
+                                             MAX_INPUT_BYTES_PER_PACKET));
+        return false;
+    }
+
+    return true;
+}
+
+void GekkoSession::attach_transport() {
+    if (transport.is_null()) {
+        transport = Ref<GekkoTransport>(memnew(GekkoPeerTransport));
+    }
+
+    router->attach(transport, this);
+}
+
+void GekkoSession::begin(Mode new_mode,
+                         const PackedInt32Array& players,
+                         int32_t local_peer,
+                         uint64_t seed) {
+    bool stress = new_mode == MODE_LOCAL && runahead == 0 && GekkoSettings::stress_local_play();
+    network = std::make_unique<NetSession>(stress ? GekkoStressSession : GekkoGameSession);
+
+    GekkoConfig config{};
+    config.num_players = uint8_t(num_players);
+    config.max_spectators = uint8_t(max_spectators);
+    config.max_input_prediction_window = uint8_t(prediction_window);
+    config.spectator_delay = uint32_t(spectator_delay);
+    config.input_size = uint32_t(input_schema->get_input_size());
+    config.state_size = uint32_t(max_state_bytes);
+    config.limited_saving = limited_saving;
+    config.desync_detection = desync_detection;
+    config.check_distance = uint32_t(GekkoSettings::stress_check_distance());
+
+    gekko_start(network->get(), &config);
+
+    local_players.clear();
+    remote_handles.clear();
+
+    if (new_mode == MODE_LOCAL) {
+        for (int i = 0; i < num_players; i++) {
+            int handle = gekko_add_actor(network->get(), GekkoLocalPlayer, nullptr);
+            String prefix = i < local_action_prefixes.size() ? local_action_prefixes[i] : String();
+            local_players.push_back({handle, prefix});
+        }
+    } else {
+        gekko_net_adapter_set(network->get(), router->adapter());
+
+        for (int32_t peer : players) {
+            if (peer == local_peer) {
+                int handle = gekko_add_actor(network->get(), GekkoLocalPlayer, nullptr);
+                String prefix =
+                    local_action_prefixes.is_empty() ? String() : local_action_prefixes[0];
+                local_players.push_back({handle, prefix});
+                continue;
+            }
+
+            int32_t remote_peer = peer;
+            GekkoNetAddress address{&remote_peer, sizeof(remote_peer)};
+            remote_handles.push_back(gekko_add_actor(network->get(), GekkoRemotePlayer, &address));
+        }
+    }
+
+    for (const LocalPlayer& player : local_players) {
+        gekko_set_local_delay(network->get(), player.handle, uint8_t(input_delay));
+    }
+
+    gekko_set_runahead(network->get(), uint8_t(runahead));
+    gekko_set_disconnect_timeout(network->get(), uint32_t(disconnect_timeout_ms));
+
+    PackedByteArray neutral;
+    neutral.resize(input_schema->get_input_size());
+    neutral.fill(0);
+
+    current_inputs.assign(num_players, neutral);
+    previous_inputs.assign(num_players, neutral);
+    random.seed(seed);
+
+    mode = new_mode;
+    tick = 0;
+    resimulating = false;
+    stalled = false;
+    started = false;
+    ticks_since_skip = 0;
+    sync_nodes_changed = true;
+
+    Gekko::get_singleton()->set_running_session(this);
+
+    if (mode == MODE_LOCAL) {
+        started = true;
+        emit_signal("session_started");
+    }
+}
+
+void GekkoSession::stop_with_reason(const String& reason) {
+    if (!network) {
+        return;
+    }
+
+    if (mode == MODE_ONLINE && !local_players.empty()) {
+        PacketRouter::ActiveScope scope(*router);
+        gekko_disconnect_actor(network->get(), local_players.front().handle);
+    }
+
+    network.reset();
+    mode = MODE_NONE;
+    local_players.clear();
+    remote_handles.clear();
+    sync_nodes.clear();
+    started = false;
+    resimulating = false;
+
+    Gekko::get_singleton()->clear_running_session(this);
+    emit_signal("session_stopped", reason);
+}
+
+Dictionary GekkoSession::describe_config() const {
+    Dictionary config;
+    config["num_players"] = num_players;
+    config["input_size"] = input_schema->get_input_size();
+    config["prediction_window"] = prediction_window;
+    config["max_state_bytes"] = max_state_bytes;
+    config["limited_saving"] = limited_saving;
+    config["desync_detection"] = desync_detection;
+    config["physics_ticks_per_second"] = Engine::get_singleton()->get_physics_ticks_per_second();
+    return config;
+}
+
+String GekkoSession::find_config_mismatch(const Dictionary& host_config) const {
+    Dictionary local_config = describe_config();
+
+    Array keys = host_config.keys();
+    for (int i = 0; i < keys.size(); i++) {
+        Variant key = keys[i];
+        if (local_config.get(key, Variant()) != host_config[key]) {
+            return vformat("%s is %s here but %s on the host",
+                           key,
+                           local_config.get(key, Variant()),
+                           host_config[key]);
+        }
+    }
+
+    return String();
+}
+
+void GekkoSession::handle_messages() {
+    for (const GekkoMessage& message : router->take_messages()) {
+        if (String(message.body.get("type", "")) == "start") {
+            handle_start_message(message.body);
+        }
+    }
+}
+
+void GekkoSession::handle_start_message(const Dictionary& message) {
+    if (network) {
+        return;
+    }
+
+    if (input_schema.is_null()) {
+        UtilityFunctions::push_error(
+            "GekkoSession received a start message but has no input_schema.");
+        return;
+    }
+
+    String mismatch = find_config_mismatch(message.get("config", Dictionary()));
+    if (!mismatch.is_empty()) {
+        UtilityFunctions::push_error("GekkoSession cannot join: " + mismatch + ".");
+        emit_signal("session_stopped", mismatch);
+        return;
+    }
+
+    PackedInt32Array players = message.get("players", PackedInt32Array());
+    int32_t local_peer = router->local_peer();
+
+    if (!players.has(local_peer)) {
+        return;
+    }
+
+    begin(MODE_ONLINE, players, local_peer, uint64_t(int64_t(message.get("seed", 0))));
+}
+
+bool GekkoSession::should_skip_tick() {
+    if (mode != MODE_ONLINE) {
+        return false;
+    }
+
+    ticks_since_skip++;
+
+    if (ticks_since_skip < MIN_TICKS_BETWEEN_SKIPS) {
+        return false;
+    }
+
+    if (gekko_frames_ahead(network->get()) < FRAMES_AHEAD_BEFORE_SKIPPING) {
+        return false;
+    }
+
+    ticks_since_skip = 0;
+    return true;
+}
+
+void GekkoSession::add_local_inputs() {
+    for (int i = 0; i < int(local_players.size()); i++) {
+        PackedByteArray input = input_schema->sample(i, local_players[i].prefix);
+        gekko_add_local_input(network->get(), local_players[i].handle, input.ptrw());
+    }
+}
+
+void GekkoSession::handle_game_events() {
+    PacketRouter::ActiveScope scope(*router);
+
+    int count = 0;
+    GekkoGameEvent** events = gekko_update_session(network->get(), &count);
+    bool advanced = false;
+
+    for (int i = 0; i < count; i++) {
+        GekkoGameEvent* event = events[i];
+
+        switch (event->type) {
+        case GekkoAdvanceEvent:
+            advance(event->data.adv.frame,
+                    event->data.adv.inputs,
+                    event->data.adv.rolling_back,
+                    event->data.adv.running_ahead);
+            advanced = true;
+            break;
+        case GekkoSaveEvent:
+            if (!save(event->data.save.frame,
+                      event->data.save.state,
+                      event->data.save.state_len,
+                      event->data.save.checksum)) {
+                return;
+            }
+            break;
+        case GekkoLoadEvent:
+            load(event->data.load.state, event->data.load.state_len);
+            break;
+        default:
+            break;
+        }
+    }
+
+    resimulating = false;
+
+    if (!started) {
+        return;
+    }
+
+    if (!advanced && !stalled) {
+        stalled = true;
+        emit_signal("stalled");
+    } else if (advanced && stalled) {
+        stalled = false;
+        emit_signal("resumed");
+    }
+}
+
+void GekkoSession::handle_session_events() {
+    int count = 0;
+    GekkoSessionEvent** events = gekko_session_events(network->get(), &count);
+
+    for (int i = 0; i < count; i++) {
+        GekkoSessionEvent* event = events[i];
+
+        switch (event->type) {
+        case GekkoPlayerSyncing:
+            emit_signal("player_syncing",
+                        event->data.syncing.handle,
+                        event->data.syncing.current,
+                        event->data.syncing.max);
+            break;
+        case GekkoPlayerConnected:
+            emit_signal("player_connected", event->data.connected.handle);
+            break;
+        case GekkoPlayerDisconnected:
+            emit_signal("player_disconnected", event->data.disconnected.handle);
+            break;
+        case GekkoSessionStarted:
+            started = true;
+            emit_signal("session_started");
+            break;
+        case GekkoDesyncDetected: {
+            Dictionary report;
+            report["tick"] = event->data.desynced.frame;
+            report["handle"] = event->data.desynced.remote_handle;
+            report["local_checksum"] = event->data.desynced.local_checksum;
+            report["remote_checksum"] = event->data.desynced.remote_checksum;
+
+            UtilityFunctions::push_error(
+                vformat("Desync at tick %d with player %d: checksum %x here, %x there.",
+                        report["tick"],
+                        report["handle"],
+                        report["local_checksum"],
+                        report["remote_checksum"]));
+            emit_signal("desync_detected", report);
+            break;
+        }
+        default:
+            break;
+        }
+    }
+}
+
+void GekkoSession::advance(int frame,
+                           const uint8_t* inputs,
+                           bool rolling_back,
+                           bool running_ahead) {
+    tick = frame;
+    resimulating = rolling_back || running_ahead;
+
+    int input_size = input_schema->get_input_size();
+    for (int handle = 0; handle < num_players; handle++) {
+        previous_inputs[handle] = current_inputs[handle];
+        std::memcpy(current_inputs[handle].ptrw(), inputs + handle * input_size, input_size);
+    }
+
+    refresh_sync_nodes();
+
+    for (GekkoSync* sync : sync_nodes) {
+        if (sync->is_active()) {
+            sync->tick(get_input(sync->get_player()));
+        }
+    }
+}
+
+bool GekkoSession::save(int frame, uint8_t* state, uint32_t* state_length, uint32_t* checksum) {
+    PackedByteArray encoded = StateCodec::encode(frame, collect_state());
+
+    state_bytes = int(encoded.size());
+    state_bytes_peak = std::max(state_bytes_peak, state_bytes);
+
+    if (state_bytes > max_state_bytes) {
+        String reason = vformat("State is %d bytes but max_state_bytes is %d. Raise "
+                                "GekkoSession.max_state_bytes to at least %d.",
+                                state_bytes,
+                                max_state_bytes,
+                                state_bytes);
+        UtilityFunctions::push_error(reason);
+        stop_with_reason(reason);
+        return false;
+    }
+
+    std::memcpy(state, encoded.ptr(), encoded.size());
+    *state_length = uint32_t(encoded.size());
+    *checksum = StateCodec::checksum(encoded);
+    return true;
+}
+
+void GekkoSession::load(const uint8_t* state, uint32_t state_length) {
+    Array body;
+    if (!StateCodec::decode(state, state_length, body)) {
+        UtilityFunctions::push_error("GekkoSession could not read a saved state.");
+        return;
+    }
+
+    apply_state(body);
+}
+
+void GekkoSession::refresh_sync_nodes() {
+    if (!sync_nodes_changed) {
+        return;
+    }
+
+    sync_nodes.clear();
+
+    std::function<void(Node*)> collect = [&](Node* node) {
+        if (GekkoSync* sync = Object::cast_to<GekkoSync>(node)) {
+            sync_nodes.push_back(sync);
+        }
+
+        for (int i = 0; i < node->get_child_count(); i++) {
+            collect(node->get_child(i));
+        }
+    };
+
+    collect(sync_root());
+    sync_nodes_changed = false;
+}
+
+Node* GekkoSession::sync_root() const {
+    Node* parent = get_parent();
+    return parent ? parent : const_cast<GekkoSession*>(this);
+}
+
+Array GekkoSession::collect_state() {
+    refresh_sync_nodes();
+
+    Array inputs;
+    for (const PackedByteArray& input : current_inputs) {
+        inputs.push_back(input);
+    }
+
+    Array nodes;
+    Node* root = sync_root();
+    for (GekkoSync* sync : sync_nodes) {
+        Array entry;
+        entry.push_back(String(root->get_path_to(sync)));
+        entry.push_back(sync->save_state());
+        nodes.push_back(entry);
+    }
+
+    Array body;
+    body.push_back(int64_t(random.get_state()));
+    body.push_back(inputs);
+    body.push_back(nodes);
+    return body;
+}
+
+void GekkoSession::apply_state(const Array& body) {
+    random.set_state(uint64_t(int64_t(body[0])));
+
+    Array inputs = body[1];
+    for (int handle = 0; handle < inputs.size() && handle < num_players; handle++) {
+        current_inputs[handle] = inputs[handle];
+    }
+
+    Node* root = sync_root();
+    Array nodes = body[2];
+    for (int i = 0; i < nodes.size(); i++) {
+        Array entry = nodes[i];
+        GekkoSync* sync =
+            Object::cast_to<GekkoSync>(root->get_node_or_null(NodePath(String(entry[0]))));
+        if (sync) {
+            sync->load_state(entry[1]);
+        }
+    }
+}
+
+PackedByteArray GekkoSession::input_of(int handle) const {
+    if (handle < 0 || handle >= int(current_inputs.size())) {
+        return PackedByteArray();
+    }
+
+    return current_inputs[handle];
+}
+
+void GekkoSession::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("set_input_schema", "schema"), &GekkoSession::set_input_schema);
+    ClassDB::bind_method(D_METHOD("get_input_schema"), &GekkoSession::get_input_schema);
+    ClassDB::bind_method(D_METHOD("set_num_players", "count"), &GekkoSession::set_num_players);
+    ClassDB::bind_method(D_METHOD("get_num_players"), &GekkoSession::get_num_players);
+    ClassDB::bind_method(D_METHOD("set_max_spectators", "count"),
+                         &GekkoSession::set_max_spectators);
+    ClassDB::bind_method(D_METHOD("get_max_spectators"), &GekkoSession::get_max_spectators);
+    ClassDB::bind_method(D_METHOD("set_input_delay", "ticks"), &GekkoSession::set_input_delay);
+    ClassDB::bind_method(D_METHOD("get_input_delay"), &GekkoSession::get_input_delay);
+    ClassDB::bind_method(D_METHOD("set_runahead", "ticks"), &GekkoSession::set_runahead);
+    ClassDB::bind_method(D_METHOD("get_runahead"), &GekkoSession::get_runahead);
+    ClassDB::bind_method(D_METHOD("set_prediction_window", "ticks"),
+                         &GekkoSession::set_prediction_window);
+    ClassDB::bind_method(D_METHOD("get_prediction_window"), &GekkoSession::get_prediction_window);
+    ClassDB::bind_method(D_METHOD("set_spectator_delay", "ticks"),
+                         &GekkoSession::set_spectator_delay);
+    ClassDB::bind_method(D_METHOD("get_spectator_delay"), &GekkoSession::get_spectator_delay);
+    ClassDB::bind_method(D_METHOD("set_limited_saving", "enabled"),
+                         &GekkoSession::set_limited_saving);
+    ClassDB::bind_method(D_METHOD("is_limited_saving"), &GekkoSession::is_limited_saving);
+    ClassDB::bind_method(D_METHOD("set_desync_detection", "enabled"),
+                         &GekkoSession::set_desync_detection);
+    ClassDB::bind_method(D_METHOD("is_desync_detection"), &GekkoSession::is_desync_detection);
+    ClassDB::bind_method(D_METHOD("set_max_state_bytes", "bytes"),
+                         &GekkoSession::set_max_state_bytes);
+    ClassDB::bind_method(D_METHOD("get_max_state_bytes"), &GekkoSession::get_max_state_bytes);
+    ClassDB::bind_method(D_METHOD("set_disconnect_timeout_ms", "milliseconds"),
+                         &GekkoSession::set_disconnect_timeout_ms);
+    ClassDB::bind_method(D_METHOD("get_disconnect_timeout_ms"),
+                         &GekkoSession::get_disconnect_timeout_ms);
+    ClassDB::bind_method(D_METHOD("set_local_action_prefixes", "prefixes"),
+                         &GekkoSession::set_local_action_prefixes);
+    ClassDB::bind_method(D_METHOD("get_local_action_prefixes"),
+                         &GekkoSession::get_local_action_prefixes);
+    ClassDB::bind_method(D_METHOD("set_autostart", "enabled"), &GekkoSession::set_autostart);
+    ClassDB::bind_method(D_METHOD("is_autostart"), &GekkoSession::is_autostart);
+    ClassDB::bind_method(D_METHOD("set_transport", "transport"), &GekkoSession::set_transport);
+    ClassDB::bind_method(D_METHOD("get_transport"), &GekkoSession::get_transport);
+
+    ClassDB::bind_method(D_METHOD("start"), &GekkoSession::start);
+    ClassDB::bind_method(D_METHOD("start_online", "player_peer_ids"),
+                         &GekkoSession::start_online,
+                         DEFVAL(PackedInt32Array()));
+    ClassDB::bind_method(D_METHOD("stop"), &GekkoSession::stop);
+    ClassDB::bind_method(D_METHOD("is_running"), &GekkoSession::is_running);
+    ClassDB::bind_method(D_METHOD("get_mode"), &GekkoSession::get_mode);
+    ClassDB::bind_method(D_METHOD("get_local_handles"), &GekkoSession::get_local_handles);
+    ClassDB::bind_method(D_METHOD("get_stats"), &GekkoSession::get_stats);
+    ClassDB::bind_method(D_METHOD("get_tick"), &GekkoSession::get_tick);
+    ClassDB::bind_method(D_METHOD("is_resimulating"), &GekkoSession::is_resimulating);
+    ClassDB::bind_method(D_METHOD("get_input", "handle"), &GekkoSession::get_input);
+
+    ADD_PROPERTY(
+        PropertyInfo(
+            Variant::OBJECT, "input_schema", PROPERTY_HINT_RESOURCE_TYPE, "GekkoInputSchema"),
+        "set_input_schema",
+        "get_input_schema");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "num_players", PROPERTY_HINT_RANGE, "1,8"),
+                 "set_num_players",
+                 "get_num_players");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "max_spectators", PROPERTY_HINT_RANGE, "0,8"),
+                 "set_max_spectators",
+                 "get_max_spectators");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "input_delay", PROPERTY_HINT_RANGE, "0,15"),
+                 "set_input_delay",
+                 "get_input_delay");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "runahead", PROPERTY_HINT_RANGE, "0,15"),
+                 "set_runahead",
+                 "get_runahead");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "prediction_window", PROPERTY_HINT_RANGE, "0,64"),
+                 "set_prediction_window",
+                 "get_prediction_window");
+    ADD_PROPERTY(
+        PropertyInfo(Variant::INT, "spectator_delay", PROPERTY_HINT_RANGE, "0,600,1,suffix:ticks"),
+        "set_spectator_delay",
+        "get_spectator_delay");
+    ADD_PROPERTY(
+        PropertyInfo(Variant::BOOL, "limited_saving"), "set_limited_saving", "is_limited_saving");
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "desync_detection"),
+                 "set_desync_detection",
+                 "is_desync_detection");
+    ADD_PROPERTY(
+        PropertyInfo(
+            Variant::INT, "max_state_bytes", PROPERTY_HINT_RANGE, "1024,16777216,1,suffix:B"),
+        "set_max_state_bytes",
+        "get_max_state_bytes");
+    ADD_PROPERTY(
+        PropertyInfo(
+            Variant::INT, "disconnect_timeout_ms", PROPERTY_HINT_RANGE, "0,60000,1,suffix:ms"),
+        "set_disconnect_timeout_ms",
+        "get_disconnect_timeout_ms");
+    ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "local_action_prefixes"),
+                 "set_local_action_prefixes",
+                 "get_local_action_prefixes");
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "autostart"), "set_autostart", "is_autostart");
+    ADD_PROPERTY(
+        PropertyInfo(Variant::OBJECT, "transport", PROPERTY_HINT_RESOURCE_TYPE, "GekkoTransport"),
+        "set_transport",
+        "get_transport");
+
+    BIND_ENUM_CONSTANT(MODE_NONE);
+    BIND_ENUM_CONSTANT(MODE_LOCAL);
+    BIND_ENUM_CONSTANT(MODE_ONLINE);
+
+    ADD_SIGNAL(MethodInfo("session_started"));
+    ADD_SIGNAL(MethodInfo("session_stopped", PropertyInfo(Variant::STRING, "reason")));
+    ADD_SIGNAL(MethodInfo("player_syncing",
+                          PropertyInfo(Variant::INT, "handle"),
+                          PropertyInfo(Variant::INT, "current"),
+                          PropertyInfo(Variant::INT, "total")));
+    ADD_SIGNAL(MethodInfo("player_connected", PropertyInfo(Variant::INT, "handle")));
+    ADD_SIGNAL(MethodInfo("player_disconnected", PropertyInfo(Variant::INT, "handle")));
+    ADD_SIGNAL(MethodInfo("stalled"));
+    ADD_SIGNAL(MethodInfo("resumed"));
+    ADD_SIGNAL(MethodInfo("desync_detected", PropertyInfo(Variant::DICTIONARY, "report")));
+}
+
+} // namespace godot
