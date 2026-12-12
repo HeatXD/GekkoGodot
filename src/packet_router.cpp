@@ -1,5 +1,7 @@
 #include "packet_router.h"
 
+#include "gekko_settings.h"
+
 #include <cstring>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
@@ -39,6 +41,7 @@ void PacketRouter::detach() {
     transport.unref();
     game_packets.clear();
     messages.clear();
+    delayed.clear();
     pending.clear();
     seen_messages.clear();
 }
@@ -62,11 +65,41 @@ void PacketRouter::poll() {
 
     transport->poll();
 
-    for (const GekkoPacket& packet : transport->take_received()) {
-        route(packet);
+    receive_through_simulated_network(transport->take_received());
+    resend_unacknowledged();
+}
+
+void PacketRouter::receive_through_simulated_network(std::vector<GekkoPacket> packets) {
+    SimulatedNetwork network = GekkoSettings::simulated_network();
+    if (!network.is_active() && delayed.empty()) {
+        for (const GekkoPacket& packet : packets) {
+            route(packet);
+        }
+        return;
     }
 
-    resend_unacknowledged();
+    std::uniform_int_distribution<int> percent(0, 99);
+    std::uniform_int_distribution<int> jitter(0, network.jitter_ms);
+    uint64_t now = now_msec();
+
+    for (GekkoPacket& packet : packets) {
+        if (percent(network_random) < network.packet_loss_percent) {
+            continue;
+        }
+
+        uint64_t delay = network.latency_ms + jitter(network_random);
+        delayed.push_back({now + delay, std::move(packet)});
+    }
+
+    std::vector<DelayedPacket> waiting;
+    for (DelayedPacket& entry : delayed) {
+        if (entry.release_msec <= now) {
+            route(entry.packet);
+        } else {
+            waiting.push_back(std::move(entry));
+        }
+    }
+    delayed.swap(waiting);
 }
 
 std::vector<GekkoMessage> PacketRouter::take_messages() {

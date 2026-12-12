@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <gekkonet.h>
+#include <random>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -55,6 +56,11 @@ class PacketRouter {
         uint64_t last_sent;
     };
 
+    struct DelayedPacket {
+        uint64_t release_msec;
+        GekkoPacket packet;
+    };
+
     struct ReceivedGamePacket {
         int32_t peer;
         PackedByteArray bytes;
@@ -62,6 +68,7 @@ class PacketRouter {
     };
 
     void route(const GekkoPacket& packet);
+    void receive_through_simulated_network(std::vector<GekkoPacket> packets);
     void acknowledge(int32_t peer, uint32_t id);
     void resend_unacknowledged();
 
@@ -78,6 +85,8 @@ class PacketRouter {
     std::vector<ReceivedGamePacket> handed_to_gekko;
     std::vector<GekkoNetResult*> results;
     std::vector<GekkoMessage> messages;
+    std::vector<DelayedPacket> delayed;
+    std::minstd_rand network_random{std::random_device{}()};
     std::vector<PendingMessage> pending;
     std::unordered_map<int32_t, std::unordered_set<uint32_t>> seen_messages;
     uint32_t next_message_id = 1;

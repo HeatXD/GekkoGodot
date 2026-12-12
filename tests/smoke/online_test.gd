@@ -12,6 +12,11 @@ var host := false
 func _initialize() -> void:
 	host = "--host" in OS.get_cmdline_user_args()
 	game = Match.new(0 if host else 1)
+	if "--lag" in OS.get_cmdline_user_args():
+		ProjectSettings.set_setting("gekko/debug/simulated_latency_ms", 100)
+		ProjectSettings.set_setting("gekko/debug/simulated_jitter_ms", 20)
+		ProjectSettings.set_setting("gekko/debug/simulated_packet_loss", 5)
+		game.session.input_schema.neutral_after = TICKS - 60
 	root.add_child(game)
 
 	var peer := ENetMultiplayerPeer.new()
