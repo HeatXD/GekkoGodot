@@ -30,8 +30,9 @@ namespace godot {
 static const int MAX_INPUT_BYTES_PER_PACKET = 1024;
 static const int TESTED_PLAYERS = 8;
 static const int MAX_PLAYERS = 255;
-static const float FRAMES_AHEAD_BEFORE_SKIPPING = 1.0f;
-static const int MIN_TICKS_BETWEEN_SKIPS = 10;
+static const double SLOWDOWN_PER_FRAME_AHEAD = 0.01;
+static const double MAX_SLOWDOWN = 0.03;
+static const int MAX_TICKS_PER_FRAME = 8;
 static const int IDLE_CHECK_SPREAD = 16;
 static const uint64_t MIN_USEC_BETWEEN_POLLS = 2000;
 static const char* REPLAY_DIRECTORY = "user://gekko/replays";
@@ -384,6 +385,7 @@ Dictionary GekkoSession::get_stats() const {
     }
 
     stats["frames_ahead"] = gekko_frames_ahead(network->get());
+    stats["tick_rate"] = ticks_per_second * (1.0 - slowdown);
     if (mode == MODE_SPECTATE) {
         stats["buffered_ticks"] = gekko_spectator_buffered_frames(network->get());
     }
@@ -442,16 +444,15 @@ void GekkoSession::mark_sync_nodes_changed() {
     sync_nodes_changed = true;
 }
 
-void GekkoSession::reset_physics_interpolation(Node* node) {
+void GekkoSession::teleport(Node* node) {
     if (tick > presented_tick) {
-        interpolation_resets.push_back(ObjectID(node->get_instance_id()));
+        teleported.push_back(ObjectID(node->get_instance_id()));
     }
 }
 
 void GekkoSession::_ready() {
     if (Engine::get_singleton()->is_editor_hint()) {
         set_process(false);
-        set_physics_process(false);
         return;
     }
 
@@ -467,7 +468,16 @@ void GekkoSession::_ready() {
 }
 
 void GekkoSession::_process(double delta) {
-    uint64_t tick_usec = 1000000 / Engine::get_singleton()->get_physics_ticks_per_second();
+    double time_scale = Engine::get_singleton()->get_time_scale();
+    poll_if_due();
+
+    if (network) {
+        run_clock(time_scale > 0.0 ? delta / time_scale : delta);
+    }
+}
+
+void GekkoSession::poll_if_due() {
+    uint64_t tick_usec = 1000000 / ticks_per_second;
     uint64_t interval = std::max(tick_usec / polls_per_tick, MIN_USEC_BETWEEN_POLLS);
     uint64_t now = Time::get_singleton()->get_ticks_usec();
     if (now - last_poll_usec < interval) {
@@ -492,25 +502,69 @@ void GekkoSession::poll_network() {
     handle_session_events();
 }
 
-void GekkoSession::_physics_process(double delta) {
+double GekkoSession::tick_length() const {
+    return 1.0 / (ticks_per_second * (1.0 - slowdown));
+}
+
+void GekkoSession::run_clock(double elapsed) {
+    clock += elapsed;
+
+    for (int ticks = 0; network && clock >= tick_length(); ticks++) {
+        if (ticks == MAX_TICKS_PER_FRAME) {
+            clock = std::fmod(clock, tick_length());
+            break;
+        }
+
+        clock -= tick_length();
+        run_tick();
+    }
+
+    if (network) {
+        tick_fraction = std::clamp(clock / tick_length(), 0.0, 1.0);
+        for (GekkoSmoothing* smoothing : smoothing_nodes) {
+            smoothing->draw(tick_fraction);
+        }
+    }
+}
+
+void GekkoSession::run_tick() {
+    router->poll();
+    dilate_time();
+    add_local_inputs();
+    handle_game_events();
+
     if (!network) {
         return;
     }
 
-    router->poll();
+    int shown_tick = presented_tick;
+    present();
+    handle_session_events();
+    if (network && tick != shown_tick) {
+        emit_signal("ticked", tick);
+    }
+}
 
-    if (should_skip_tick()) {
-        poll_network();
+void GekkoSession::dilate_time() {
+    if (mode != MODE_ONLINE) {
+        slowdown = 0.0;
         return;
     }
 
-    add_local_inputs();
-    handle_game_events();
+    double ahead = std::max(double(gekko_frames_ahead(network->get())), 0.0);
+    slowdown = std::min(ahead * SLOWDOWN_PER_FRAME_AHEAD, MAX_SLOWDOWN);
+}
 
-    if (network) {
-        present();
-        handle_session_events();
-    }
+double GekkoSession::get_tick_fraction() const {
+    return tick_fraction;
+}
+
+void GekkoSession::set_ticks_per_second(int value) {
+    ticks_per_second = std::max(value, 1);
+}
+
+int GekkoSession::get_ticks_per_second() const {
+    return ticks_per_second;
 }
 
 void GekkoSession::_exit_tree() {
@@ -676,11 +730,13 @@ void GekkoSession::prepare_simulation(Mode new_mode, uint64_t seed) {
     mode = new_mode;
     tick = 0;
     presented_tick = -1;
-    interpolation_resets.clear();
+    teleported.clear();
     resimulating = false;
     stalled = false;
     started = false;
-    ticks_since_skip = 0;
+    clock = 0.0;
+    slowdown = 0.0;
+    tick_fraction = 0.0;
     sync_nodes_changed = true;
     sync_paths.clear();
     desync_reporter.reset(GekkoSettings::tick_log(), &sync_paths);
@@ -720,7 +776,7 @@ void GekkoSession::stop_with_reason(const String& reason) {
     state_nodes.clear();
     smoothing_nodes.clear();
     animation_players.clear();
-    interpolation_resets.clear();
+    teleported.clear();
     started = false;
     resimulating = false;
     handled_session_events = 0;
@@ -790,7 +846,7 @@ Dictionary GekkoSession::describe_config() const {
     config["max_state_bytes"] = max_state_bytes;
     config["limited_saving"] = limited_saving;
     config["desync_detection"] = desync_detection;
-    config["physics_ticks_per_second"] = Engine::get_singleton()->get_physics_ticks_per_second();
+    config["ticks_per_second"] = ticks_per_second;
     config["state_format"] = StateCodec::VERSION;
     return config;
 }
@@ -887,25 +943,6 @@ void GekkoSession::handle_spectate_request(int32_t peer) {
     Dictionary message = start_message.duplicate();
     message["spectator"] = true;
     router->send_message(peer, message);
-}
-
-bool GekkoSession::should_skip_tick() {
-    if (mode != MODE_ONLINE) {
-        return false;
-    }
-
-    ticks_since_skip++;
-
-    if (ticks_since_skip < MIN_TICKS_BETWEEN_SKIPS) {
-        return false;
-    }
-
-    if (gekko_frames_ahead(network->get()) < FRAMES_AHEAD_BEFORE_SKIPPING) {
-        return false;
-    }
-
-    ticks_since_skip = 0;
-    return true;
 }
 
 void GekkoSession::add_local_inputs() {
@@ -1102,7 +1139,7 @@ void GekkoSession::advance(int frame,
 
     for (GekkoAnimationPlayer* player : animation_players) {
         if (player->is_inside_tree()) {
-            player->tick(resimulating);
+            player->tick(resimulating, 1.0 / ticks_per_second);
         }
     }
 
@@ -1118,13 +1155,12 @@ void GekkoSession::present() {
         smoothing->present(tick);
     }
 
-    for (ObjectID id : interpolation_resets) {
+    for (ObjectID id : teleported) {
         Node* node = Object::cast_to<Node>(ObjectDB::get_instance(id));
         if (!node) {
             continue;
         }
 
-        node->reset_physics_interpolation();
         for (int i = 0; i < node->get_child_count(); i++) {
             if (GekkoSmoothing* smoothing = Object::cast_to<GekkoSmoothing>(node->get_child(i))) {
                 smoothing->reset();
@@ -1132,7 +1168,7 @@ void GekkoSession::present() {
         }
     }
 
-    interpolation_resets.clear();
+    teleported.clear();
     presented_tick = tick;
 }
 
@@ -1459,6 +1495,10 @@ void GekkoSession::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_input_delay"), &GekkoSession::get_input_delay);
     ClassDB::bind_method(D_METHOD("set_runahead", "ticks"), &GekkoSession::set_runahead);
     ClassDB::bind_method(D_METHOD("get_runahead"), &GekkoSession::get_runahead);
+    ClassDB::bind_method(D_METHOD("set_ticks_per_second", "ticks"),
+                         &GekkoSession::set_ticks_per_second);
+    ClassDB::bind_method(D_METHOD("get_ticks_per_second"), &GekkoSession::get_ticks_per_second);
+    ClassDB::bind_method(D_METHOD("get_tick_fraction"), &GekkoSession::get_tick_fraction);
     ClassDB::bind_method(D_METHOD("set_polls_per_tick", "polls"),
                          &GekkoSession::set_polls_per_tick);
     ClassDB::bind_method(D_METHOD("get_polls_per_tick"), &GekkoSession::get_polls_per_tick);
@@ -1527,6 +1567,9 @@ void GekkoSession::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::INT, "runahead", PROPERTY_HINT_RANGE, "0,15"),
                  "set_runahead",
                  "get_runahead");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "ticks_per_second", PROPERTY_HINT_RANGE, "1,240"),
+                 "set_ticks_per_second",
+                 "get_ticks_per_second");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "polls_per_tick", PROPERTY_HINT_RANGE, "1,8"),
                  "set_polls_per_tick",
                  "get_polls_per_tick");
@@ -1583,6 +1626,7 @@ void GekkoSession::_bind_methods() {
                           PropertyInfo(Variant::INT, "total")));
     ADD_SIGNAL(MethodInfo("player_connected", PropertyInfo(Variant::INT, "handle")));
     ADD_SIGNAL(MethodInfo("player_disconnected", PropertyInfo(Variant::INT, "handle")));
+    ADD_SIGNAL(MethodInfo("ticked", PropertyInfo(Variant::INT, "tick")));
     ADD_SIGNAL(MethodInfo("stalled"));
     ADD_SIGNAL(MethodInfo("resumed"));
     ADD_SIGNAL(MethodInfo("spectator_paused"));

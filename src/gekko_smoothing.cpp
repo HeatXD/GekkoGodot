@@ -40,6 +40,14 @@ double GekkoSmoothing::get_snap_distance() const {
     return snap_distance;
 }
 
+void GekkoSmoothing::set_interpolate(bool value) {
+    interpolate = value;
+}
+
+bool GekkoSmoothing::is_interpolating() const {
+    return interpolate;
+}
+
 Vector3 GekkoSmoothing::get_offset() const {
     return offset;
 }
@@ -61,16 +69,17 @@ void GekkoSmoothing::present(int tick) {
         remaining_ticks--;
     }
 
+    previous_position = presented_position;
+
     if (corrected) {
         Vector3 error = presented_position - corrected_position;
+        previous_position = corrected_position;
         corrected = false;
 
         if (error.length() > snap_distance) {
             offset = Vector3();
             remaining_ticks = 0;
-            if (Node* entity = get_parent()) {
-                entity->reset_physics_interpolation();
-            }
+            previous_position = entity_position();
         } else if (!error.is_zero_approx()) {
             offset += error;
             remaining_ticks = blend_ticks;
@@ -79,7 +88,12 @@ void GekkoSmoothing::present(int tick) {
 
     presented_tick = tick;
     presented_position = entity_position();
-    apply_offset();
+}
+
+void GekkoSmoothing::draw(double fraction) {
+    Vector3 behind =
+        interpolate ? (previous_position - presented_position) * (1.0 - fraction) : Vector3();
+    apply_offset(behind + offset);
 }
 
 void GekkoSmoothing::reset() {
@@ -87,7 +101,8 @@ void GekkoSmoothing::reset() {
     remaining_ticks = 0;
     corrected = false;
     presented_position = entity_position();
-    apply_offset();
+    previous_position = presented_position;
+    apply_offset(offset);
 }
 
 Vector3 GekkoSmoothing::entity_position() const {
@@ -122,17 +137,17 @@ void GekkoSmoothing::capture_rest_position() {
     }
 }
 
-void GekkoSmoothing::apply_offset() {
+void GekkoSmoothing::apply_offset(const Vector3& total) {
     Node* node = visual_node();
 
     if (Node2D* visual_2d = Object::cast_to<Node2D>(node)) {
-        Vector2 local = Vector2(offset.x, offset.y);
+        Vector2 local = Vector2(total.x, total.y);
         if (Node2D* holder = Object::cast_to<Node2D>(visual_2d->get_parent())) {
             local = holder->get_global_transform().affine_inverse().basis_xform(local);
         }
         visual_2d->set_position(Vector2(rest_position.x, rest_position.y) + local);
     } else if (Node3D* visual_3d = Object::cast_to<Node3D>(node)) {
-        Vector3 local = offset;
+        Vector3 local = total;
         if (Node3D* holder = Object::cast_to<Node3D>(visual_3d->get_parent())) {
             local = holder->get_global_transform().affine_inverse().basis.xform(local);
         }
@@ -162,6 +177,7 @@ void GekkoSmoothing::_notification(int what) {
     case NOTIFICATION_READY:
         capture_rest_position();
         presented_position = entity_position();
+        previous_position = presented_position;
         break;
     case NOTIFICATION_ENTER_TREE:
     case NOTIFICATION_EXIT_TREE:
@@ -180,6 +196,8 @@ void GekkoSmoothing::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_snap_distance", "distance"),
                          &GekkoSmoothing::set_snap_distance);
     ClassDB::bind_method(D_METHOD("get_snap_distance"), &GekkoSmoothing::get_snap_distance);
+    ClassDB::bind_method(D_METHOD("set_interpolate", "enabled"), &GekkoSmoothing::set_interpolate);
+    ClassDB::bind_method(D_METHOD("is_interpolating"), &GekkoSmoothing::is_interpolating);
     ClassDB::bind_method(D_METHOD("get_offset"), &GekkoSmoothing::get_offset);
     ClassDB::bind_method(D_METHOD("is_blending"), &GekkoSmoothing::is_blending);
     ClassDB::bind_method(D_METHOD("reset"), &GekkoSmoothing::reset);
@@ -197,4 +215,5 @@ void GekkoSmoothing::_bind_methods() {
             Variant::FLOAT, "snap_distance", PROPERTY_HINT_RANGE, "0,1000,0.01,or_greater"),
         "set_snap_distance",
         "get_snap_distance");
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "interpolate"), "set_interpolate", "is_interpolating");
 }

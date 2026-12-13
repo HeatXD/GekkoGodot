@@ -15,14 +15,14 @@ GekkoAnimationPlayer::GekkoAnimationPlayer() {
     take_manual_control();
 }
 
-void GekkoAnimationPlayer::tick(bool resimulating) {
+void GekkoAnimationPlayer::tick(bool resimulating, double tick_length) {
     if (resimulating && !muted) {
         mute_side_effects();
     } else if (!resimulating && muted) {
         unmute_side_effects();
     }
 
-    advance(1.0 / Engine::get_singleton()->get_physics_ticks_per_second());
+    advance(tick_length);
 }
 
 Array GekkoAnimationPlayer::save_state() {

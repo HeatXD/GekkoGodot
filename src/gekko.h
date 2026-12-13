@@ -42,7 +42,7 @@ class Gekko : public Object {
     Node* spawn_effect(const Ref<PackedScene>& scene,
                        Node* parent = nullptr,
                        const Variant& position = Variant());
-    void reset_physics_interpolation(Node* node);
+    void teleport(Node* node);
 
     void notify_sync_nodes_changed();
     void begin_tick(int tick);

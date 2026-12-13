@@ -72,6 +72,7 @@ Runs the match. One per match scene.
 | Property | Does |
 | --- | --- |
 | `num_players` | Players in the match. Above 8 warns: untested. |
+| `ticks_per_second` | Game speed. Separate from the physics rate. |
 | `input_delay` | Ticks of delay. Fewer rollbacks, more lag. |
 | `runahead` | Runs ticks ahead to hide your own input lag. Costs CPU. |
 | `prediction_window` | How far ahead it may guess. |
@@ -82,7 +83,7 @@ Runs the match. One per match scene.
 | `replay_data` | Your own data saved in replays, like the stage. |
 | `autostart` | Start local play on load. |
 
-Signals: `session_started`, `session_stopped`, `player_connected`, `player_disconnected`, `stalled`, `resumed`, `spectator_paused`, `spectator_resumed`, `desync_detected`, `replay_saved`.
+Signals: `ticked`, `session_started`, `session_stopped`, `player_connected`, `player_disconnected`, `stalled`, `resumed`, `spectator_paused`, `spectator_resumed`, `desync_detected`, `replay_saved`.
 
 ### GekkoInputSchema and GekkoInput
 
@@ -129,6 +130,7 @@ A global, usable anywhere.
 | `Gekko.is_resimulating()` | True while replaying ticks. |
 | `Gekko.play_sound(stream, position)` | Sound that plays once. |
 | `Gekko.spawn_effect(scene, parent, position)` | Particles or flashes, once. |
+| `Gekko.teleport(node)` | Draw a jump instantly instead of sliding. |
 
 ### GekkoTimer
 
@@ -153,10 +155,11 @@ func _gekko_spawn(data: Dictionary) -> void:
 
 ### GekkoSmoothing
 
-After a rollback an object can jump. This slides its sprite there instead.
+Draws an object smoothly. It slides between ticks, and after a rollback it slides to the fixed position instead of jumping.
 
 - `visual`: the node to slide.
-- `blend_ticks`: how long.
+- `interpolate`: slide between ticks. On by default.
+- `blend_ticks`: how long a rollback fix takes.
 - `snap_distance`: bigger jumps stay instant, like teleports.
 
 ### GekkoAnimationPlayer
@@ -168,6 +171,8 @@ For animations that affect the game, like hitboxes. Saved and rolled back. Its s
 ### Hosting and joining
 
 Connect players with Godot multiplayer. The examples do it in `lobby.gd`. Then the host calls `start_online`.
+
+When one player's game gets ahead, its ticks run up to 3% slower until the others catch up. No frames are skipped.
 
 ```mermaid
 flowchart LR

@@ -20,6 +20,7 @@ func _initialize() -> void:
 	game = Match.new()
 	game.session.replay_saved.connect(func(path: String) -> void: replay_path = path)
 	game.session.replay_data = REPLAY_DATA
+	game.session.ticked.connect(record_at)
 	root.add_child(game)
 	game.session.start()
 
@@ -29,21 +30,6 @@ func _physics_process(_delta: float) -> bool:
 		print("replay timed out at tick %d" % Gekko.tick)
 		quit(2)
 		return true
-
-	if peeked_path.is_empty() and Gekko.tick == TICKS / 2:
-		peeked_path = game.session.save_replay()
-
-	if recorded.is_empty() and Gekko.tick >= TICKS:
-		recorded_tick = Gekko.tick
-		recorded = game.fingerprint()
-		game.session.stop()
-		game.queue_free()
-		ProjectSettings.set_setting("gekko/debug/record_matches", false)
-		start_replay.call_deferred()
-		return false
-
-	if not recorded.is_empty() and replayed.is_empty() and Gekko.tick == recorded_tick:
-		replayed = game.fingerprint()
 
 	if not finished:
 		return false
@@ -55,8 +41,29 @@ func _physics_process(_delta: float) -> bool:
 	return true
 
 
+func record_at(tick: int) -> void:
+	if tick == TICKS / 2:
+		peeked_path = game.session.save_replay()
+
+	if tick != TICKS:
+		return
+
+	recorded_tick = tick
+	recorded = game.fingerprint()
+	game.session.stop()
+	game.queue_free()
+	ProjectSettings.set_setting("gekko/debug/record_matches", false)
+	start_replay.call_deferred()
+
+
+func replay_at(tick: int) -> void:
+	if tick == recorded_tick:
+		replayed = game.fingerprint()
+
+
 func start_replay() -> void:
 	game = Match.new()
 	game.session.session_stopped.connect(func(_reason: String) -> void: finished = true)
+	game.session.ticked.connect(replay_at)
 	root.add_child(game)
 	game.session.start_replay(replay_path)

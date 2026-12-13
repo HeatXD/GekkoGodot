@@ -9,8 +9,10 @@ const TIMEOUT_MSEC := 30000
 var game: Node
 var host := false
 var kick := false
-var kicked := false
 var couch := false
+var slowest_rate := 1000.0
+var rate_total := 0.0
+var rate_samples := 0
 
 
 func _initialize() -> void:
@@ -27,6 +29,7 @@ func _initialize() -> void:
 	kick = "--kick" in OS.get_cmdline_user_args()
 	if kick:
 		game.session.player_disconnected.connect(finish_kick)
+	game.session.ticked.connect(on_tick)
 	root.add_child(game)
 
 	var peer := ENetMultiplayerPeer.new()
@@ -43,26 +46,36 @@ func _physics_process(_delta: float) -> bool:
 		print("%s timed out at tick %d" % ["host" if host else "client", Gekko.tick])
 		quit(2)
 		return true
+	return false
+
+
+func on_tick(tick: int) -> void:
+	var rate: float = game.session.get_stats().get("tick_rate", 0.0)
+	slowest_rate = minf(slowest_rate, rate)
+	rate_total += rate
+	rate_samples += 1
 
 	if kick:
-		if host and not kicked and Gekko.tick >= KICK_TICK:
-			kicked = true
+		if host and tick == KICK_TICK:
 			print("host kicked player 1: %s" % game.session.disconnect_player(1))
-		return false
+		return
 
-	if Gekko.tick < TICKS:
-		return false
+	if tick != TICKS:
+		return
 
 	if couch and host and game.session.input_schema.prefixes != {0: "p1_", 1: "p2_"}:
 		print("host local prefixes %s" % game.session.input_schema.prefixes)
 		quit(1)
-		return true
+		return
 
 	var stats: Dictionary = game.session.get_stats()
-	print("%s tick=%d desyncs=%d rollbacks=%s cells=%s" % ["host" if host else "client", Gekko.tick, game.desyncs, stats.rollback, game.fingerprint()])
+	print("%s tick=%d desyncs=%d rollbacks=%s rate avg=%.2f min=%.2f cells=%s" % ["host" if host else "client", tick, game.desyncs, stats.rollback, rate_total / maxi(rate_samples, 1), slowest_rate, game.fingerprint()])
+	if slowest_rate < game.session.ticks_per_second * 0.97 - 0.001:
+		print("slowed below 97%%: %.2f" % slowest_rate)
+		quit(1)
+		return
 	print("fingerprint=%s" % game.fingerprint())
 	quit(1 if game.desyncs > 0 else 0)
-	return true
 
 
 func finish_kick(handle: int) -> void:

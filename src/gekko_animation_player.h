@@ -12,7 +12,7 @@ class GekkoAnimationPlayer : public AnimationPlayer {
   public:
     GekkoAnimationPlayer();
 
-    void tick(bool resimulating);
+    void tick(bool resimulating, double tick_length);
     Array save_state();
     void load_state(const Array& state);
 
