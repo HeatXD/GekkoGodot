@@ -25,10 +25,14 @@ func _initialize() -> void:
 	couch = "--couch" in OS.get_cmdline_user_args()
 	game = Match.new(0 if host else 1, PackedStringArray(["velocity", "cell"]), 3 if couch else 2)
 	if "--lag" in OS.get_cmdline_user_args():
-		ProjectSettings.set_setting("gekko/debug/simulated_latency_ms", 100)
+		ProjectSettings.set_setting("gekko/debug/simulated_latency_ms", arg_value("--latency=", 100))
 		ProjectSettings.set_setting("gekko/debug/simulated_jitter_ms", 20)
 		ProjectSettings.set_setting("gekko/debug/simulated_packet_loss", 5)
 		game.session.input_schema.neutral_after = TICKS - 60
+	var window := arg_value("--window=", 0)
+	if window > 0:
+		game.session.max_prediction_window = window
+		game.session.prediction_window = window
 	if "--runahead" in OS.get_cmdline_user_args():
 		game.session.runahead = 2
 	retune = "--retune" in OS.get_cmdline_user_args()
@@ -104,3 +108,10 @@ func start(peer: int) -> void:
 		game.session.start_online(PackedInt32Array([1, 1, peer]))
 	else:
 		game.session.start_online()
+
+
+func arg_value(prefix: String, fallback: int) -> int:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with(prefix):
+			return int(arg.trim_prefix(prefix))
+	return fallback
