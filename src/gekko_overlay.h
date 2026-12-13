@@ -20,6 +20,7 @@ class GekkoOverlay : public CanvasLayer {
 
   private:
     String describe_stats() const;
+    String describe_performance(const Dictionary& stats) const;
 
     PanelContainer* panel = nullptr;
     RichTextLabel* label = nullptr;

@@ -249,6 +249,12 @@ Press F3 in game.
 3. Fake lag in use.
 4. Ping per player.
 
+### Performance
+
+The overlay shows how long one tick, one save and one load take on this PC, and the rollback budget: how many ticks fit in one frame. It turns yellow when the budget is below `max_prediction_window`, or when a frame took longer than a tick. Then rollbacks can drop frames, so make ticks cheaper or lower the window.
+
+Read the same numbers in code with `session.get_stats().performance`. The budget counts only GekkoGodot's work, so leave room for drawing.
+
 ### Stress test
 
 Local play runs each tick twice and compares. Bugs show up without a second machine.

@@ -6,6 +6,7 @@
 #include "gekko_input_schema.h"
 #include "gekko_transport.h"
 #include "match_log.h"
+#include "performance_meter.h"
 #include "state_codec.h"
 
 #include <godot_cpp/classes/node.hpp>
@@ -200,6 +201,7 @@ class GekkoSession : public Node {
     uint64_t last_poll_usec = 0;
     double clock = 0.0;
     double dilation = 0.0;
+    PerformanceMeter performance;
     double tick_fraction = 0.0;
     int state_bytes = 0;
     int state_bytes_peak = 0;
