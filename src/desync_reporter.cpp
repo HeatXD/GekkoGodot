@@ -31,15 +31,6 @@ static Dictionary node_states(const Array& body) {
     return states;
 }
 
-static Dictionary node_states(const PackedByteArray& state) {
-    Array body;
-    if (!StateCodec::decode(state.ptr(), uint32_t(state.size()), body)) {
-        return Dictionary();
-    }
-
-    return node_states(body);
-}
-
 static Dictionary hash_states(const Dictionary& states) {
     Dictionary hashes;
 
@@ -154,7 +145,17 @@ static String write_report(int tick, const String& text) {
     return path;
 }
 
-void DesyncReporter::reset(bool keep_tick_log) {
+Dictionary DesyncReporter::node_states(const PackedByteArray& state) const {
+    Array body;
+    if (!paths || !StateCodec::decode(state.ptr(), uint32_t(state.size()), *paths, body)) {
+        return Dictionary();
+    }
+
+    return ::node_states(body);
+}
+
+void DesyncReporter::reset(bool keep_tick_log, const HashMap<uint64_t, String>* node_paths) {
+    paths = node_paths;
     snapshots.clear();
     tick_log.assign(keep_tick_log ? TICK_LOG_LENGTH : 0, LoggedTick());
     pending.clear();
@@ -162,10 +163,7 @@ void DesyncReporter::reset(bool keep_tick_log) {
     reported = false;
 }
 
-void DesyncReporter::record_save(int tick,
-                                 uint32_t checksum,
-                                 const PackedByteArray& state,
-                                 const Array& body) {
+void DesyncReporter::record_save(int tick, uint32_t checksum, const PackedByteArray& state) {
     snapshots.push_back({tick, checksum, state});
     if (snapshots.size() > SNAPSHOT_HISTORY) {
         snapshots.pop_front();
@@ -175,10 +173,15 @@ void DesyncReporter::record_save(int tick,
         return;
     }
 
+    Array body;
+    if (!paths || !StateCodec::decode(state.ptr(), uint32_t(state.size()), *paths, body)) {
+        return;
+    }
+
     LoggedTick& logged = tick_log[tick % TICK_LOG_LENGTH];
     logged.tick = tick;
     logged.inputs = body[1];
-    logged.hashes = hash_states(node_states(body));
+    logged.hashes = hash_states(::node_states(body));
 }
 
 bool DesyncReporter::has_reported() const {

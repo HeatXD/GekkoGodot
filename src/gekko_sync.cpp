@@ -3,6 +3,7 @@
 #include "gekko.h"
 #include "gekko_settings.h"
 
+#include <cstring>
 #include <godot_cpp/classes/script.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/templates/hash_set.hpp>
@@ -15,6 +16,17 @@ static const char* SAVE_METHOD = "_gekko_save";
 static const char* LOAD_METHOD = "_gekko_load";
 static const int HISTORY_TICKS = 128;
 static const char* TRANSFORM_PROPERTIES[] = {"position", "rotation", "scale"};
+
+static bool warn_once(const String& key, const String& message) {
+    static HashSet<String> reported;
+    if (reported.has(key)) {
+        return false;
+    }
+
+    reported.insert(key);
+    UtilityFunctions::push_warning(message);
+    return true;
+}
 
 static bool lists_property(const TypedArray<Dictionary>& list, const String& name) {
     for (int i = 0; i < list.size(); i++) {
@@ -38,6 +50,11 @@ static bool has_property(const Object* object, const String& name) {
 
 void GekkoSync::set_properties(const PackedStringArray& value) {
     properties = value;
+    property_names.clear();
+    for (const String& property : value) {
+        property_names.push_back(property);
+    }
+    saved_bytes_current = false;
     watched_names_ready = false;
     update_configuration_warnings();
 }
@@ -56,6 +73,9 @@ int GekkoSync::get_player() const {
 }
 
 void GekkoSync::set_active(bool value) {
+    if (value != active) {
+        saved_bytes_current = false;
+    }
     active = value;
 }
 
@@ -73,18 +93,20 @@ PackedStringArray GekkoSync::get_ignored() const {
 }
 
 void GekkoSync::tick(const Ref<GekkoInput>& input) {
+    static const StringName tick_method = TICK_METHOD;
+
     Node* entity = get_parent();
-    if (!entity || !entity->has_method(TICK_METHOD)) {
+    if (!entity || !entity->has_method(tick_method)) {
         return;
     }
 
     if (!GekkoSettings::unsynced_detector()) {
-        entity->call(TICK_METHOD, input);
+        entity->call(tick_method, input);
         return;
     }
 
     Dictionary before = read_watched();
-    entity->call(TICK_METHOD, input);
+    entity->call(tick_method, input);
     check_unsynced(Gekko::get_singleton()->get_tick(), input, before);
 }
 
@@ -125,7 +147,9 @@ void GekkoSync::check_unsynced(int frame, const Ref<GekkoInput>& input, const Di
     }
 
     TickRecord record;
-    record.saved = save_state();
+    StateWriter saved;
+    encode_state(saved);
+    record.saved.assign(saved.data(), saved.data() + saved.size());
     record.input = input.is_valid() ? input->get_bytes() : PackedByteArray();
     record.watched = read_watched();
 
@@ -144,62 +168,118 @@ void GekkoSync::check_unsynced(int frame, const Ref<GekkoInput>& input, const Di
     history.erase(history.begin(), history.lower_bound(frame - HISTORY_TICKS));
 }
 
-void GekkoSync::report_unsynced(const StringName& name) const {
-    static HashSet<String> reported;
-
+String GekkoSync::owner_name() const {
     Node* entity = get_parent();
     Ref<Script> script = entity->get_script();
     String owner = script.is_valid() ? script->get_path().get_file() : String();
-    if (owner.is_empty()) {
-        owner = entity->get_name();
-    }
-    String key = owner + ":" + String(name);
-
-    if (reported.has(key)) {
-        return;
-    }
-    reported.insert(key);
-
-    UtilityFunctions::push_warning(
-        vformat("%s: %s changed inside _gekko_tick but is not saved. Add it to "
-                "GekkoSync.properties, or to GekkoSync.ignored if it is display-only.",
-                owner,
-                name));
+    return owner.is_empty() ? String(entity->get_name()) : owner;
 }
 
-Array GekkoSync::save_state() const {
+void GekkoSync::report_unsynced(const StringName& name) const {
+    String owner = owner_name();
+    warn_once(owner + ":" + String(name),
+              vformat("%s: %s changed inside _gekko_tick but is not saved. Add it to "
+                      "GekkoSync.properties, or to GekkoSync.ignored if it is display-only.",
+                      owner,
+                      name));
+}
+
+void GekkoSync::encode_state(StateWriter& writer) const {
+    static const StringName save_method = SAVE_METHOD;
     Node* entity = get_parent();
 
-    Array values;
-    for (const String& property : properties) {
-        values.push_back(entity->get(property));
+    writer.write_u8(active);
+    writer.write_u16(uint16_t(property_names.size()));
+    for (const StringName& property : property_names) {
+        writer.write_variant(entity->get(property));
+    }
+
+    if (!entity->has_method(save_method)) {
+        writer.write_u32(0);
+        return;
     }
 
     Dictionary custom;
-    if (entity->has_method(SAVE_METHOD)) {
-        entity->call(SAVE_METHOD, custom);
-    }
-
-    Array state;
-    state.push_back(active);
-    state.push_back(values);
-    state.push_back(custom);
-    return state;
+    entity->call(save_method, custom);
+    writer.write_blob(custom.is_empty() ? PackedByteArray()
+                                        : UtilityFunctions::var_to_bytes(custom));
 }
 
-void GekkoSync::load_state(const Array& state) {
+void GekkoSync::write_state(StateWriter& writer, bool check_idle) {
+    if (!active && saved_bytes_current) {
+        if (check_idle) {
+            check_idle_state();
+        }
+        writer.write_bytes(saved_bytes.data(), saved_bytes.size());
+        return;
+    }
+
+    size_t start = writer.size();
+    encode_state(writer);
+    saved_bytes.assign(writer.data() + start, writer.data() + writer.size());
+    saved_bytes_current = true;
+}
+
+void GekkoSync::check_idle_state() const {
+    StateWriter fresh;
+    encode_state(fresh);
+    if (fresh.size() == saved_bytes.size() &&
+        std::memcmp(fresh.data(), saved_bytes.data(), saved_bytes.size()) == 0) {
+        return;
+    }
+
+    Array saved = StateCodec::decode_node(saved_bytes.data(), saved_bytes.size());
+    Array now = StateCodec::decode_node(fresh.data(), fresh.size());
+    Array saved_values = saved[1];
+    Array now_values = now[1];
+
+    PackedStringArray changed;
+    for (int i = 0; i < now_values.size() && i < properties.size(); i++) {
+        if (i >= saved_values.size() || saved_values[i] != now_values[i]) {
+            changed.push_back(properties[i]);
+        }
+    }
+    if (Dictionary(saved[2]) != Dictionary(now[2])) {
+        changed.push_back("_gekko_save data");
+    }
+
+    String owner = owner_name();
+    String names = String(", ").join(changed);
+    warn_once(owner + ":idle:" + names,
+              vformat("%s: %s changed while its GekkoSync was inactive, so rollback will undo "
+                      "it. Set active = true before changing an inactive node.",
+                      owner,
+                      names));
+}
+
+void GekkoSync::read_state(const uint8_t* data, size_t length) {
+    if (!active && saved_bytes_current && saved_bytes.size() == length &&
+        std::memcmp(saved_bytes.data(), data, length) == 0) {
+        return;
+    }
+
+    static const StringName load_method = LOAD_METHOD;
     Node* entity = get_parent();
+    StateReader reader(data, length);
 
-    active = state[0];
-
-    Array values = state[1];
-    for (int i = 0; i < values.size() && i < properties.size(); i++) {
-        entity->set(properties[i], values[i]);
+    active = reader.read_u8() != 0;
+    uint16_t count = reader.read_u16();
+    for (uint16_t i = 0; i < count && reader.ok(); i++) {
+        Variant value = reader.read_variant();
+        if (i < property_names.size()) {
+            entity->set(property_names[i], value);
+        }
     }
 
-    if (entity->has_method(LOAD_METHOD)) {
-        entity->call(LOAD_METHOD, Dictionary(state[2]));
+    PackedByteArray custom = reader.read_blob();
+    if (entity->has_method(load_method)) {
+        entity->call(load_method,
+                     custom.is_empty() ? Dictionary()
+                                       : Dictionary(UtilityFunctions::bytes_to_var(custom)));
     }
+
+    saved_bytes.assign(data, data + length);
+    saved_bytes_current = true;
 }
 
 PackedStringArray GekkoSync::_get_configuration_warnings() const {
@@ -228,7 +308,8 @@ PackedStringArray GekkoSync::_get_configuration_warnings() const {
 }
 
 void GekkoSync::_notification(int what) {
-    if (what == NOTIFICATION_ENTER_TREE || what == NOTIFICATION_EXIT_TREE) {
+    if (what == NOTIFICATION_ENTER_TREE || what == NOTIFICATION_EXIT_TREE ||
+        what == NOTIFICATION_PATH_RENAMED) {
         Gekko::get_singleton()->notify_sync_nodes_changed();
     }
 }
