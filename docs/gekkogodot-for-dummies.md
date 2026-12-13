@@ -24,7 +24,7 @@ flowchart LR
 
 ## 2. Quick start
 
-1. Copy `addons/gekkonet` into your project and enable the GekkoNet plugin.
+1. Download `GekkoGodot-Release.zip` from the [latest release](https://github.com/HeatXD/GekkoGodot/releases/latest), copy `addons/gekkonet` into your project and enable the GekkoNet plugin.
 2. Add a **GekkoSession** to your match scene.
 3. Give it a **GekkoInputSchema** with your buttons and axes.
 4. Add a **GekkoSync** under each game object. List the variables to save.
