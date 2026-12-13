@@ -165,6 +165,8 @@ Draws an object smoothly. It slides between ticks, and after a rollback it slide
 - `blend_ticks`: how long a rollback fix takes.
 - `snap_distance`: bigger jumps stay instant, like teleports.
 
+Put the drawing on a child node and point `visual` at it. Without GekkoSmoothing an object moves only once per tick, which stutters on screens faster than the tick rate. Call `Gekko.teleport(self)` when an object jumps, like a respawn, so it doesn't slide there. The examples do both.
+
 ### GekkoAnimationPlayer
 
 For animations that affect the game, like hitboxes. Saved and rolled back. Its sounds and method calls don't repeat.
@@ -250,8 +252,10 @@ Press F3 in game.
 
 1. Mode and tick.
 2. Rollbacks so far.
-3. Fake lag in use.
-4. Ping per player.
+3. Frames ahead, the current tick rate, and stalls.
+4. Performance and rollback budget. See below.
+5. Fake lag in use.
+6. Ping per player.
 
 ### Performance
 

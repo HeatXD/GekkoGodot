@@ -36,4 +36,13 @@ Every player can also use the gamepad with their number.
 
 ## License
 
-[BSD 2-Clause](LICENSE).
+GekkoGodot is licensed under the BSD-2-Clause license
+[Read about it here](https://opensource.org/license/bsd-2-clause).
+
+### Libraries
+
+| Library | License |
+| --- | --- |
+| [GekkoNet](https://github.com/HeatXD/GekkoNet) | BSD-2-Clause |
+| [godot-cpp](https://github.com/godotengine/godot-cpp) | MIT |
+| [xxHash](https://github.com/Cyan4973/xxHash) | BSD-2-Clause |

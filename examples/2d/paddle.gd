@@ -23,6 +23,8 @@ func _ready() -> void:
 		extents = END_EXTENTS
 		position_fp = Vector2i(middle, Field.LIMIT * (index - 2))
 	position = Vector2(position_fp) / Field.SCALE
+	$Visual.size = Vector2(extents) / Field.SCALE
+	$Visual.color = color
 
 
 func guards_side() -> bool:
@@ -40,10 +42,13 @@ func _gekko_tick(input: GekkoInput) -> void:
 	else:
 		position_fp += velocity
 
+	var before := position_fp
 	if guards_side():
 		position_fp.y = wrap_around(position_fp.y)
 	else:
 		position_fp.x = wrap_around(position_fp.x)
+	if position_fp != before:
+		Gekko.teleport(self)
 
 	position = Vector2(position_fp) / Field.SCALE
 
@@ -63,7 +68,3 @@ func wrap_around(value: int) -> int:
 		return 0
 	return value
 
-
-func _draw() -> void:
-	var size := Vector2(extents) / Field.SCALE
-	draw_rect(Rect2(-size, size * 2), color)

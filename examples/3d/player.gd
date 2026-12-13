@@ -29,6 +29,7 @@ func respawn(offset := 0) -> void:
 	velocity = Vector3i.ZERO
 	on_floor = false
 	position = Vector3(position_fp) / Arena.SUBUNITS
+	Gekko.teleport(self)
 
 
 func _gekko_tick(input: GekkoInput) -> void:
