@@ -96,6 +96,7 @@ check "smoke online with 100 ms and 5% loss" online "$smoke" res://online_test.g
 check "smoke online with 300 ms ping and 5 ticks of delay" online "$smoke" res://online_test.gd "--host --lag --latency=150 --delay=5" "--lag --latency=150 --delay=5"
 check "smoke online with 300 ms ping and a window of 16" online "$smoke" res://online_test.gd "--host --lag --latency=150 --window=16" "--lag --latency=150 --window=16"
 check "smoke online with limited saving" online "$smoke" res://online_test.gd "--host --lag --limited" "--lag --limited"
+check "smoke online with different local settings" online "$smoke" res://online_test.gd "--host --lag --mixed" "--lag --mixed"
 check "smoke online with runahead" online "$smoke" res://online_test.gd "--host --lag --runahead" "--lag --runahead"
 check "smoke online with two players on the host" online "$smoke" res://online_test.gd "--host --couch" "--couch"
 check "smoke online retuned mid-match" online "$smoke" res://online_test.gd "--host --lag --retune" "--lag --retune"

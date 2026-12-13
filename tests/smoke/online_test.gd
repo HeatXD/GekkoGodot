@@ -38,6 +38,12 @@ func _initialize() -> void:
 		game.session.prediction_window = window
 	game.session.input_delay = arg_value("--delay=", game.session.input_delay)
 	game.session.limited_saving = "--limited" in OS.get_cmdline_user_args()
+	if "--mixed" in OS.get_cmdline_user_args():
+		game.session.limited_saving = host
+		game.session.desync_detection = host
+		game.session.max_prediction_window = 8 if host else 12
+		game.session.prediction_window = 6 if host else 12
+		game.session.max_state_bytes = 4096 if host else 2048
 	if "--runahead" in OS.get_cmdline_user_args():
 		game.session.runahead = 2
 	retune = "--retune" in OS.get_cmdline_user_args()

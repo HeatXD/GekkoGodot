@@ -87,6 +87,8 @@ Runs the match. One per match scene.
 
 `input_delay`, `runahead` and `prediction_window` can change mid-match.
 
+Every player needs the same `num_players`, input schema and `ticks_per_second`. The other settings are per player, so each one can pick their own.
+
 Signals: `ticked`, `session_started`, `session_stopped`, `player_connected`, `player_disconnected`, `stalled`, `resumed`, `spectator_paused`, `spectator_resumed`, `desync_detected`, `replay_saved`.
 
 ### GekkoInputSchema and GekkoInput
