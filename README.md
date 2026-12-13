@@ -8,7 +8,7 @@ Every push to `main` builds a release for Windows, Linux and macOS. Get `GekkoGo
 
 ## Docs
 
-[GekkoGodot for dummies](docs/gekkogodot-for-dummies.md) covers every feature: setup, sessions, sync, online play, spectators, replays and debugging. [Testing](docs/testing.md) covers the test suite.
+[GekkoGodot for dummies](https://github.com/HeatXD/GekkoGodot/blob/main/docs/gekkogodot-for-dummies.md) covers every feature: setup, sessions, sync, online play, spectators, replays and debugging. [Testing](https://github.com/HeatXD/GekkoGodot/blob/main/docs/testing.md) covers the test suite.
 
 ## Building
 
@@ -28,13 +28,13 @@ Open either folder in Godot and press play. Pick the player count, then play loc
 
 `examples/2d` is the GekkoGame pong from GekkoNet, rebuilt in Godot. Players use WASD, the arrow keys, IJKL and the numpad.
 
-![Four player pong](docs/pong.png)
+![Four player pong](https://raw.githubusercontent.com/HeatXD/GekkoGodot/main/docs/pong.png)
 
 ### Arena, 2 to 8 players
 
 `examples/3d` is a small arena game built from basic shapes. Push the others off the platform. Player 1 uses WASD, player 2 the arrow keys.
 
-![Eight player arena](docs/arena.png)
+![Eight player arena](https://raw.githubusercontent.com/HeatXD/GekkoGodot/main/docs/arena.png)
 
 Every player can also use the gamepad with their number.
 
