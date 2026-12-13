@@ -32,6 +32,7 @@ static const int TESTED_PLAYERS = 8;
 static const int MAX_PLAYERS = 255;
 static const float FRAMES_AHEAD_BEFORE_SKIPPING = 1.0f;
 static const int MIN_TICKS_BETWEEN_SKIPS = 10;
+static const int IDLE_CHECK_SPREAD = 16;
 static const uint64_t MIN_USEC_BETWEEN_POLLS = 2000;
 static const char* REPLAY_DIRECTORY = "user://gekko/replays";
 
@@ -681,7 +682,8 @@ void GekkoSession::prepare_simulation(Mode new_mode, uint64_t seed) {
     started = false;
     ticks_since_skip = 0;
     sync_nodes_changed = true;
-    desync_reporter.reset(GekkoSettings::tick_log());
+    sync_paths.clear();
+    desync_reporter.reset(GekkoSettings::tick_log(), &sync_paths);
 
     Gekko::get_singleton()->set_running_session(this);
     emit_signal("session_starting");
@@ -713,6 +715,8 @@ void GekkoSession::stop_with_reason(const String& reason) {
     remote_peers.clear();
     start_message.clear();
     sync_nodes.clear();
+    sync_ids.clear();
+    syncs_by_id.clear();
     state_nodes.clear();
     smoothing_nodes.clear();
     animation_players.clear();
@@ -787,20 +791,23 @@ Dictionary GekkoSession::describe_config() const {
     config["limited_saving"] = limited_saving;
     config["desync_detection"] = desync_detection;
     config["physics_ticks_per_second"] = Engine::get_singleton()->get_physics_ticks_per_second();
+    config["state_format"] = StateCodec::VERSION;
     return config;
 }
 
 String GekkoSession::find_config_mismatch(const Dictionary& host_config) const {
     Dictionary local_config = describe_config();
+    Dictionary all_keys = local_config.duplicate();
+    all_keys.merge(host_config);
 
-    Array keys = host_config.keys();
+    Array keys = all_keys.keys();
     for (int i = 0; i < keys.size(); i++) {
         Variant key = keys[i];
-        if (local_config.get(key, Variant()) != host_config[key]) {
+        if (local_config.get(key, Variant()) != host_config.get(key, Variant())) {
             return vformat("%s is %s here but %s on the host",
                            key,
                            local_config.get(key, Variant()),
-                           host_config[key]);
+                           host_config.get(key, Variant()));
         }
     }
 
@@ -1130,10 +1137,9 @@ void GekkoSession::present() {
 }
 
 bool GekkoSession::save(int frame, uint8_t* state, uint32_t* state_length, uint32_t* checksum) {
-    Array body = collect_state();
-    PackedByteArray encoded = StateCodec::encode(frame, body);
+    write_state(frame);
 
-    state_bytes = int(encoded.size());
+    state_bytes = int(state_writer.size());
     state_bytes_peak = std::max(state_bytes_peak, state_bytes);
 
     if (state_bytes > max_state_bytes) {
@@ -1147,12 +1153,19 @@ bool GekkoSession::save(int frame, uint8_t* state, uint32_t* state_length, uint3
         return false;
     }
 
-    std::memcpy(state, encoded.ptr(), encoded.size());
-    *state_length = uint32_t(encoded.size());
-    *checksum = StateCodec::checksum(encoded);
-    desync_reporter.record_save(frame, *checksum, encoded, body);
+    std::memcpy(state, state_writer.data(), state_writer.size());
+    *state_length = uint32_t(state_writer.size());
+    *checksum = StateCodec::checksum(state_writer.data() + StateCodec::HEADER_SIZE,
+                                     state_writer.size() - StateCodec::HEADER_SIZE);
+
+    PackedByteArray saved;
+    saved.resize(int64_t(state_writer.size()));
+    std::memcpy(saved.ptrw(), state_writer.data(), state_writer.size());
+    desync_reporter.record_save(frame, *checksum, saved);
 
     if (match_log.is_open()) {
+        Array body;
+        StateCodec::decode(saved.ptr(), uint32_t(saved.size()), sync_paths, body);
         int confirm_distance =
             std::max(prediction_window, GekkoSettings::stress_check_distance()) + 1;
         match_log.record_tick(frame, describe_tick_for_log(*checksum, body));
@@ -1261,13 +1274,14 @@ Dictionary GekkoSession::describe_input_for_log(const PackedByteArray& input) co
 }
 
 void GekkoSession::load(const uint8_t* state, uint32_t state_length) {
-    Array body;
-    if (!StateCodec::decode(state, state_length, body)) {
+    const uint8_t* body = nullptr;
+    uint32_t body_length = 0;
+    if (!StateCodec::body_of(state, state_length, body, body_length)) {
         UtilityFunctions::push_error("GekkoSession could not read a saved state.");
         return;
     }
 
-    apply_state(body);
+    read_state(body, body_length);
 }
 
 void GekkoSession::refresh_sync_nodes() {
@@ -1276,6 +1290,8 @@ void GekkoSession::refresh_sync_nodes() {
     }
 
     sync_nodes.clear();
+    sync_ids.clear();
+    syncs_by_id.clear();
     state_nodes.clear();
     smoothing_nodes.clear();
     animation_players.clear();
@@ -1296,7 +1312,21 @@ void GekkoSession::refresh_sync_nodes() {
         }
     };
 
-    collect(sync_root());
+    Node* root = sync_root();
+    collect(root);
+
+    for (GekkoSync* sync : sync_nodes) {
+        String path = root->get_path_to(sync);
+        uint64_t id = StateCodec::node_id(path);
+        if (syncs_by_id.has(id)) {
+            UtilityFunctions::push_error(vformat(
+                "GekkoSync %s has the same id as another synced node. Rename one of them.", path));
+        }
+        sync_ids.push_back(id);
+        syncs_by_id[id] = sync;
+        sync_paths[id] = path;
+    }
+
     sync_nodes_changed = false;
 }
 
@@ -1305,58 +1335,74 @@ Node* GekkoSession::sync_root() const {
     return parent ? parent : const_cast<GekkoSession*>(this);
 }
 
-Array GekkoSession::collect_state() {
-    refresh_sync_nodes();
-
-    Array inputs;
-    for (const PackedByteArray& input : current_inputs) {
-        inputs.push_back(input);
-    }
-
-    Array nodes;
-    Node* root = sync_root();
-    for (GekkoSync* sync : sync_nodes) {
+static Array
+paired_states(Node* root, const std::vector<Node*>& nodes, const std::vector<Array>& states) {
+    Array entries;
+    for (size_t i = 0; i < nodes.size(); i++) {
         Array entry;
-        entry.push_back(String(root->get_path_to(sync)));
-        entry.push_back(sync->save_state());
-        nodes.push_back(entry);
+        entry.push_back(String(root->get_path_to(nodes[i])));
+        entry.push_back(states[i]);
+        entries.push_back(entry);
     }
-
-    Array states;
-    for (GekkoStateNode* node : state_nodes) {
-        Array entry;
-        entry.push_back(String(root->get_path_to(node)));
-        entry.push_back(node->save_state());
-        states.push_back(entry);
-    }
-
-    Array animations;
-    for (GekkoAnimationPlayer* player : animation_players) {
-        Array entry;
-        entry.push_back(String(root->get_path_to(player)));
-        entry.push_back(player->save_state());
-        animations.push_back(entry);
-    }
-
-    Array body;
-    body.push_back(int64_t(random.get_state()));
-    body.push_back(inputs);
-    body.push_back(nodes);
-    body.push_back(states);
-    body.push_back(animations);
-    return body;
+    return entries;
 }
 
-void GekkoSession::apply_state(const Array& body) {
-    random.set_state(uint64_t(int64_t(body[0])));
+void GekkoSession::write_state(int frame) {
+    refresh_sync_nodes();
+    Node* root = sync_root();
 
-    Array inputs = body[1];
-    for (int handle = 0; handle < inputs.size() && handle < num_players; handle++) {
-        current_inputs[handle] = inputs[handle];
+    StateCodec::begin(state_writer, frame);
+    state_writer.write_u64(random.get_state());
+
+    state_writer.write_u8(uint8_t(current_inputs.size()));
+    for (const PackedByteArray& input : current_inputs) {
+        state_writer.write_blob(input);
+    }
+
+    std::vector<Node*> nodes;
+    std::vector<Array> states;
+    for (GekkoStateNode* node : state_nodes) {
+        nodes.push_back(node);
+        states.push_back(node->save_state());
+    }
+    state_writer.write_blob(UtilityFunctions::var_to_bytes(paired_states(root, nodes, states)));
+
+    nodes.clear();
+    states.clear();
+    for (GekkoAnimationPlayer* player : animation_players) {
+        nodes.push_back(player);
+        states.push_back(player->save_state());
+    }
+    state_writer.write_blob(UtilityFunctions::var_to_bytes(paired_states(root, nodes, states)));
+
+    bool check_idle = GekkoSettings::unsynced_detector();
+    state_writer.write_u32(uint32_t(sync_nodes.size()));
+    for (size_t i = 0; i < sync_nodes.size(); i++) {
+        state_writer.write_u64(sync_ids[i]);
+        size_t length_offset = state_writer.reserve_u32();
+        size_t start = state_writer.size();
+        sync_nodes[i]->write_state(state_writer,
+                                   check_idle && (frame + int(i)) % IDLE_CHECK_SPREAD == 0);
+        state_writer.patch_u32(length_offset, uint32_t(state_writer.size() - start));
+    }
+
+    StateCodec::finish(state_writer);
+}
+
+void GekkoSession::read_state(const uint8_t* body, uint32_t length) {
+    StateReader reader(body, length);
+    random.set_state(reader.read_u64());
+
+    uint8_t input_count = reader.read_u8();
+    for (int handle = 0; handle < input_count; handle++) {
+        PackedByteArray input = reader.read_blob();
+        if (handle < num_players && handle < int(current_inputs.size())) {
+            current_inputs[handle] = input;
+        }
     }
 
     Node* root = sync_root();
-    Array states = body[3];
+    Array states = UtilityFunctions::bytes_to_var(reader.read_blob());
     for (int i = 0; i < states.size(); i++) {
         Array entry = states[i];
         GekkoStateNode* node =
@@ -1366,7 +1412,7 @@ void GekkoSession::apply_state(const Array& body) {
         }
     }
 
-    Array animations = body[4];
+    Array animations = UtilityFunctions::bytes_to_var(reader.read_blob());
     for (int i = 0; i < animations.size(); i++) {
         Array entry = animations[i];
         GekkoAnimationPlayer* player = Object::cast_to<GekkoAnimationPlayer>(
@@ -1376,14 +1422,20 @@ void GekkoSession::apply_state(const Array& body) {
         }
     }
 
-    Array nodes = body[2];
-    for (int i = 0; i < nodes.size(); i++) {
-        Array entry = nodes[i];
-        GekkoSync* sync =
-            Object::cast_to<GekkoSync>(root->get_node_or_null(NodePath(String(entry[0]))));
-        if (sync) {
-            sync->load_state(entry[1]);
+    refresh_sync_nodes();
+    uint32_t node_count = reader.read_u32();
+    for (uint32_t i = 0; i < node_count && reader.ok(); i++) {
+        uint64_t id = reader.read_u64();
+        uint32_t node_length = reader.read_u32();
+        const uint8_t* node_bytes = reader.read_bytes(node_length);
+        GekkoSync** sync = syncs_by_id.getptr(id);
+        if (node_bytes && sync) {
+            (*sync)->read_state(node_bytes, node_length);
         }
+    }
+
+    if (!reader.ok()) {
+        UtilityFunctions::push_error("GekkoSession could not read a saved state.");
     }
 }
 

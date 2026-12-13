@@ -24,13 +24,14 @@ check() {
 }
 
 unsynced="is not saved"
+idle="while its GekkoSync was inactive"
 
 single() {
     local log="$logs/single.log"
     run "$@" >"$log" 2>&1
     local status=$?
     tail -n 3 "$log" | grep -vE "^\s*$"
-    grep "$unsynced" "$log" && status=1
+    grep -E "$unsynced|$idle" "$log" && status=1
     return $status
 }
 
@@ -38,6 +39,12 @@ detects_unsynced() {
     local log="$logs/unsynced.log"
     run "$@" >"$log" 2>&1 || return 1
     grep "$unsynced" "$log" | grep -q "combo" && ! grep "$unsynced" "$log" | grep -vq "combo"
+}
+
+detects_idle_change() {
+    local log="$logs/idle.log"
+    run "$@" >"$log" 2>&1 || return 1
+    grep "$idle" "$log" | grep -q "cell"
 }
 
 online() {
@@ -83,6 +90,7 @@ for test in "$smoke"/*_test.gd; do
     check "smoke $name" single "$smoke" -s "res://$name.gd"
 done
 check "smoke unsynced detector" detects_unsynced "$smoke" -s res://unsynced_check.gd
+check "smoke inactive change detector" detects_idle_change "$smoke" -s res://idle_check.gd
 check "smoke online" online "$smoke" res://online_test.gd "--host" ""
 check "smoke online with 100 ms and 5% loss" online "$smoke" res://online_test.gd "--host --lag" "--lag"
 check "smoke online with runahead" online "$smoke" res://online_test.gd "--host --lag --runahead" "--lag --runahead"

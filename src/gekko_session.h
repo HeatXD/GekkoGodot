@@ -6,8 +6,10 @@
 #include "gekko_input_schema.h"
 #include "gekko_transport.h"
 #include "match_log.h"
+#include "state_codec.h"
 
 #include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/templates/hash_map.hpp>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -138,8 +140,8 @@ class GekkoSession : public Node {
 
     void refresh_sync_nodes();
     Node* sync_root() const;
-    Array collect_state();
-    void apply_state(const Array& state);
+    void write_state(int frame);
+    void read_state(const uint8_t* body, uint32_t length);
     PackedByteArray input_of(int handle) const;
 
     Ref<GekkoInputSchema> input_schema;
@@ -166,6 +168,10 @@ class GekkoSession : public Node {
     std::vector<int> remote_handles;
     std::unordered_map<int, int32_t> remote_peers;
     std::vector<GekkoSync*> sync_nodes;
+    std::vector<uint64_t> sync_ids;
+    HashMap<uint64_t, GekkoSync*> syncs_by_id;
+    HashMap<uint64_t, String> sync_paths;
+    StateWriter state_writer;
     std::vector<GekkoStateNode*> state_nodes;
     std::vector<GekkoSmoothing*> smoothing_nodes;
     std::vector<GekkoAnimationPlayer*> animation_players;
