@@ -77,6 +77,7 @@ Runs the match. One per match scene.
 | `runahead` | Runs ticks ahead to hide your own input lag. Costs CPU. |
 | `prediction_window` | How far ahead it may guess. |
 | `max_prediction_window` | The most `prediction_window` can be, set before starting. Saves this many states. |
+| `limited_saving` | Saves only the last tick every player confirmed, not every tick. Cheaper saves, longer rollbacks. |
 | `polls_per_tick` | Network polls per tick. Never faster than every 2 ms. |
 | `max_spectators` | Spectator slots on the host. |
 | `spectator_delay` | Ticks spectators stay behind. |
@@ -297,6 +298,8 @@ flowchart LR
 ```
 
 ![GekkoNet panel at a desync](guide/inspector.png)
+
+The panel only sees ticks that were saved. With `limited_saving` few ticks are saved, so turn it off while you hunt a desync. Desync reports still work either way.
 
 1. Pick a match.
 2. Previous or next desync.

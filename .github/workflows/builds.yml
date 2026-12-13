@@ -3,6 +3,11 @@ name: Builds
 on:
   push:
     branches: [main]
+    paths:
+      - "src/**"
+      - "addons/**"
+      - "thirdparty/**"
+      - "SConstruct"
   pull_request:
   workflow_dispatch:
 
