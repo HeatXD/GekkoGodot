@@ -184,15 +184,19 @@ flowchart LR
 
 ### High ping
 
-Mix input delay and rollback. Delay hides part of the ping, rollback hides the rest. Measured with 5% packet loss:
+Mix input delay and rollback. Delay hides part of the ping, rollback hides the rest. Recommended values with the default `max_prediction_window` of 8:
 
-| Ping | `input_delay` | `max_prediction_window` |
-| --- | --- | --- |
-| Up to 150 ms | 0 to 2 | 8 |
-| 300 ms | 3 to 4 | 8 |
-| 600 ms | 6 to 8 | 16 |
+| Ping | `input_delay` |
+| --- | --- |
+| Up to 50 ms | 0 |
+| 100 ms | 1 |
+| 150 ms | 2 |
+| 200 ms | 3 |
+| 300 ms | 5 |
 
-Use more delay if the game keeps stalling, less if it feels sluggish.
+Measured at 60 ticks per second with 20 ms jitter and 5% packet loss. Matches kept 60 ticks per second and stalled only a few times, mostly from lost packets.
+
+`runahead` hides the delay on your own screen by simulating ahead, at the cost of CPU. Keep it at or below `input_delay`.
 
 ### Several players on one machine
 
