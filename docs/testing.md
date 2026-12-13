@@ -31,6 +31,7 @@ godot --headless --path tests/smoke -s res://online_test.gd
 | `--lag` | 100 ms each way (200 ms ping), 20 ms jitter and 5% packet loss. |
 | `--latency=150` | With `--lag`, ms each way. 150 is a 300 ms ping. |
 | `--window=16` | Sets `prediction_window` and `max_prediction_window`. |
+| `--delay=3` | Sets `input_delay`. |
 | `--runahead` | Runahead of 2 ticks. |
 | `--couch` | Two local players on the host. |
 | `--kick` | The host kicks the other player at tick 300. |

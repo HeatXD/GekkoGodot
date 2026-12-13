@@ -93,7 +93,7 @@ check "smoke unsynced detector" detects_unsynced "$smoke" -s res://unsynced_chec
 check "smoke inactive change detector" detects_idle_change "$smoke" -s res://idle_check.gd
 check "smoke online" online "$smoke" res://online_test.gd "--host" ""
 check "smoke online with 100 ms and 5% loss" online "$smoke" res://online_test.gd "--host --lag" "--lag"
-check "smoke online with 300 ms ping" online "$smoke" res://online_test.gd "--host --lag --latency=150" "--lag --latency=150"
+check "smoke online with 300 ms ping and 3 ticks of delay" online "$smoke" res://online_test.gd "--host --lag --latency=150 --delay=3" "--lag --latency=150 --delay=3"
 check "smoke online with 300 ms ping and a window of 16" online "$smoke" res://online_test.gd "--host --lag --latency=150 --window=16" "--lag --latency=150 --window=16"
 check "smoke online with runahead" online "$smoke" res://online_test.gd "--host --lag --runahead" "--lag --runahead"
 check "smoke online with two players on the host" online "$smoke" res://online_test.gd "--host --couch" "--couch"
