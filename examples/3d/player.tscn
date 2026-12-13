@@ -15,3 +15,7 @@ mesh = SubResource("CapsuleMesh_body")
 
 [node name="GekkoSync" type="GekkoSync" parent="."]
 properties = PackedStringArray("position_fp", "velocity", "on_floor")
+
+[node name="GekkoSmoothing" type="GekkoSmoothing" parent="."]
+visual = NodePath("../Body")
+snap_distance = 2.0

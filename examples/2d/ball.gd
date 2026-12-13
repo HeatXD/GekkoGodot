@@ -28,6 +28,7 @@ func serve() -> void:
 	position_fp = Vector2i(Field.LIMIT / 2, Field.LIMIT / 2)
 	velocity = SERVE_VELOCITY
 	position = Vector2(position_fp) / Field.SCALE
+	Gekko.teleport(self)
 
 
 func _gekko_tick(_input: GekkoInput) -> void:
@@ -47,7 +48,6 @@ func _gekko_tick(_input: GekkoInput) -> void:
 
 	bounce_off_walls()
 	position = Vector2(position_fp) / Field.SCALE
-	queue_redraw()
 
 
 func overlaps(paddle: Node2D) -> bool:
@@ -93,11 +93,3 @@ func bounce_off_walls() -> void:
 	if scored:
 		serve()
 
-
-func _draw() -> void:
-	var size := Vector2(EXTENTS) / Field.SCALE
-	for age in TRAIL_LENGTH:
-		var past := trail[(Gekko.tick - age + TRAIL_LENGTH) % TRAIL_LENGTH]
-		var alpha := float(TRAIL_LENGTH - age) / TRAIL_LENGTH
-		draw_rect(Rect2(Vector2(past) / Field.SCALE - position - size, size * 2), Color(1, 1, 1, alpha))
-	draw_rect(Rect2(-size, size * 2), Color.WHITE)
