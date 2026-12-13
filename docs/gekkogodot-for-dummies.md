@@ -103,10 +103,19 @@ Saves one object and feeds it input.
 
 - `properties`: variables to save.
 - `player`: whose input it gets. -1 for none.
-- `active`: off skips the object.
+- `active`: off puts the object to sleep. It isn't ticked, saved or loaded again until it wakes, so big scenes stay fast.
 - `ignored`: display-only variables, so the debugger leaves them alone.
 
 For state that isn't a plain variable, add `_gekko_save(state)` and `_gekko_load(state)` and use the dictionary.
+
+Put idle objects to sleep. Wake one before changing it from elsewhere:
+
+```gdscript
+crate_sync.active = true
+crate.health -= 10
+```
+
+Debug builds warn if a sleeping object changes.
 
 ### Gekko helpers
 
@@ -232,6 +241,14 @@ When `_gekko_tick` changes a variable you didn't save, you get:
 
 Add it to `properties`, or to `ignored` if it's only for display.
 
+### Sleeping object warning
+
+When something changes an object whose `GekkoSync` is inactive, you get:
+
+`crate.gd: health changed while its GekkoSync was inactive, so rollback will undo it.`
+
+Set `active = true` before changing it.
+
 ### Desync reports
 
 When players' games differ, `desync_detected` fires and a report names the object: `user://gekko/desync_<tick>.txt`.
@@ -275,7 +292,7 @@ Project Settings → `gekko/debug`.
 | `overlay` | off | Shows the overlay at start. F3 toggles it anyway. |
 | `stress_local_play` | on | Runs local ticks twice. |
 | `stress_check_distance` | 7 | How far back the stress test replays. |
-| `unsynced_detector` | on | Warns about unsaved variables. |
+| `unsynced_detector` | on | Warns about unsaved variables and changed sleeping objects. |
 | `match_log` | on | Writes logs for the inspector. |
 | `tick_log` | off | Adds recent inputs to desync reports. |
 | `record_matches` | off | Saves replays. |
