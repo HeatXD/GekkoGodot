@@ -48,7 +48,7 @@ A tick can run many times and must match on every machine.
 
 - Change the game only in `_gekko_tick`.
 - Save every variable it changes.
-- Whole numbers for logic. Floats only for drawing.
+- Whole numbers or fixed point for logic, floats for drawing. Use floats in logic only if you know they match on every machine.
 - `Gekko.randi()`, not `randi()`.
 - `GekkoTimer`, not `Timer`.
 - `Gekko.play_sound`, not `AudioStreamPlayer.play()`.
