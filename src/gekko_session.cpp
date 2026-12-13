@@ -27,6 +27,7 @@
 
 namespace godot {
 
+static const int MAX_PREDICTION_WINDOW = 64;
 static const int MAX_INPUT_BYTES_PER_PACKET = 1024;
 static const int TESTED_PLAYERS = 8;
 static const int MAX_PLAYERS = 255;
@@ -112,15 +113,32 @@ int GekkoSession::get_polls_per_tick() const {
 }
 
 void GekkoSession::set_prediction_window(int value) {
-    prediction_window = value;
+    prediction_window = std::clamp(value, 0, MAX_PREDICTION_WINDOW);
 
     if (network) {
+        prediction_window = std::min(prediction_window, max_prediction_window);
         gekko_set_input_prediction_window(network->get(), uint8_t(prediction_window));
     }
+    update_configuration_warnings();
 }
 
 int GekkoSession::get_prediction_window() const {
     return prediction_window;
+}
+
+void GekkoSession::set_max_prediction_window(int value) {
+    if (network) {
+        UtilityFunctions::push_error(
+            "max_prediction_window can't change during a match. Set it before starting.");
+        return;
+    }
+
+    max_prediction_window = std::clamp(value, 0, MAX_PREDICTION_WINDOW);
+    update_configuration_warnings();
+}
+
+int GekkoSession::get_max_prediction_window() const {
+    return max_prediction_window;
 }
 
 void GekkoSession::set_spectator_delay(int value) {
@@ -589,6 +607,14 @@ PackedStringArray GekkoSession::_get_configuration_warnings() const {
             "%d players is more than the %d that are tested.", num_players, TESTED_PLAYERS));
     }
 
+    if (prediction_window > max_prediction_window) {
+        warnings.push_back(vformat("prediction_window is %d but max_prediction_window is %d, so it "
+                                   "starts at %d.",
+                                   prediction_window,
+                                   max_prediction_window,
+                                   max_prediction_window));
+    }
+
     int bytes = input_schema->get_input_size() * num_players;
     if (bytes > MAX_INPUT_BYTES_PER_PACKET) {
         warnings.push_back(vformat("Input for all players is %d bytes; GekkoNet allows at most %d.",
@@ -662,7 +688,7 @@ void GekkoSession::begin(Mode new_mode,
     GekkoConfig config{};
     config.num_players = uint8_t(num_players);
     config.max_spectators = uint8_t(max_spectators);
-    config.max_input_prediction_window = uint8_t(prediction_window);
+    config.max_input_prediction_window = uint8_t(max_prediction_window);
     config.spectator_delay = uint32_t(spectator_delay);
     config.input_size = uint32_t(input_schema->get_input_size());
     config.state_size = uint32_t(max_state_bytes);
@@ -707,6 +733,8 @@ void GekkoSession::begin(Mode new_mode,
         gekko_set_local_delay(network->get(), player.handle, uint8_t(input_delay));
     }
 
+    prediction_window = std::min(prediction_window, max_prediction_window);
+    gekko_set_input_prediction_window(network->get(), uint8_t(prediction_window));
     gekko_set_runahead(network->get(), uint8_t(runahead));
     gekko_set_disconnect_timeout(network->get(), uint32_t(disconnect_timeout_ms));
 
@@ -843,6 +871,7 @@ Dictionary GekkoSession::describe_config() const {
     config["num_players"] = num_players;
     config["input_size"] = input_schema->get_input_size();
     config["prediction_window"] = prediction_window;
+    config["max_prediction_window"] = max_prediction_window;
     config["max_state_bytes"] = max_state_bytes;
     config["limited_saving"] = limited_saving;
     config["desync_detection"] = desync_detection;
@@ -1203,7 +1232,7 @@ bool GekkoSession::save(int frame, uint8_t* state, uint32_t* state_length, uint3
         Array body;
         StateCodec::decode(saved.ptr(), uint32_t(saved.size()), sync_paths, body);
         int confirm_distance =
-            std::max(prediction_window, GekkoSettings::stress_check_distance()) + 1;
+            std::max(max_prediction_window, GekkoSettings::stress_check_distance()) + 1;
         match_log.record_tick(frame, describe_tick_for_log(*checksum, body));
         match_log.confirm_through(frame - confirm_distance);
     }
@@ -1241,7 +1270,7 @@ void GekkoSession::open_match_log(uint64_t seed, int32_t local_peer) {
     header["mode"] = int(mode);
     header["num_players"] = num_players;
     header["seed"] = int64_t(seed);
-    header["prediction_window"] = prediction_window;
+    header["prediction_window"] = max_prediction_window;
     header["started"] = Time::get_singleton()->get_datetime_string_from_system();
     if (is_inside_tree() && get_tree()->get_current_scene()) {
         header["scene"] = get_tree()->get_current_scene()->get_scene_file_path();
@@ -1505,6 +1534,10 @@ void GekkoSession::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_prediction_window", "ticks"),
                          &GekkoSession::set_prediction_window);
     ClassDB::bind_method(D_METHOD("get_prediction_window"), &GekkoSession::get_prediction_window);
+    ClassDB::bind_method(D_METHOD("set_max_prediction_window", "ticks"),
+                         &GekkoSession::set_max_prediction_window);
+    ClassDB::bind_method(D_METHOD("get_max_prediction_window"),
+                         &GekkoSession::get_max_prediction_window);
     ClassDB::bind_method(D_METHOD("set_spectator_delay", "ticks"),
                          &GekkoSession::set_spectator_delay);
     ClassDB::bind_method(D_METHOD("get_spectator_delay"), &GekkoSession::get_spectator_delay);
@@ -1576,6 +1609,9 @@ void GekkoSession::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::INT, "prediction_window", PROPERTY_HINT_RANGE, "0,64"),
                  "set_prediction_window",
                  "get_prediction_window");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "max_prediction_window", PROPERTY_HINT_RANGE, "0,64"),
+                 "set_max_prediction_window",
+                 "get_max_prediction_window");
     ADD_PROPERTY(
         PropertyInfo(Variant::INT, "spectator_delay", PROPERTY_HINT_RANGE, "0,600,1,suffix:ticks"),
         "set_spectator_delay",
