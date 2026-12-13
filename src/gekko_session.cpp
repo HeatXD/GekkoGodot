@@ -32,6 +32,7 @@ static const int TESTED_PLAYERS = 8;
 static const int MAX_PLAYERS = 255;
 static const float FRAMES_AHEAD_BEFORE_SKIPPING = 1.0f;
 static const int MIN_TICKS_BETWEEN_SKIPS = 10;
+static const uint64_t MIN_USEC_BETWEEN_POLLS = 2000;
 static const char* REPLAY_DIRECTORY = "user://gekko/replays";
 
 static uint64_t make_seed() {
@@ -98,6 +99,14 @@ void GekkoSession::set_runahead(int value) {
 
 int GekkoSession::get_runahead() const {
     return runahead;
+}
+
+void GekkoSession::set_polls_per_tick(int value) {
+    polls_per_tick = std::max(value, 1);
+}
+
+int GekkoSession::get_polls_per_tick() const {
+    return polls_per_tick;
 }
 
 void GekkoSession::set_prediction_window(int value) {
@@ -457,6 +466,14 @@ void GekkoSession::_ready() {
 }
 
 void GekkoSession::_process(double delta) {
+    uint64_t tick_usec = 1000000 / Engine::get_singleton()->get_physics_ticks_per_second();
+    uint64_t interval = std::max(tick_usec / polls_per_tick, MIN_USEC_BETWEEN_POLLS);
+    uint64_t now = Time::get_singleton()->get_ticks_usec();
+    if (now - last_poll_usec < interval) {
+        return;
+    }
+    last_poll_usec = now;
+
     router->poll();
     handle_messages();
 
@@ -1390,6 +1407,9 @@ void GekkoSession::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_input_delay"), &GekkoSession::get_input_delay);
     ClassDB::bind_method(D_METHOD("set_runahead", "ticks"), &GekkoSession::set_runahead);
     ClassDB::bind_method(D_METHOD("get_runahead"), &GekkoSession::get_runahead);
+    ClassDB::bind_method(D_METHOD("set_polls_per_tick", "polls"),
+                         &GekkoSession::set_polls_per_tick);
+    ClassDB::bind_method(D_METHOD("get_polls_per_tick"), &GekkoSession::get_polls_per_tick);
     ClassDB::bind_method(D_METHOD("set_prediction_window", "ticks"),
                          &GekkoSession::set_prediction_window);
     ClassDB::bind_method(D_METHOD("get_prediction_window"), &GekkoSession::get_prediction_window);
@@ -1455,6 +1475,9 @@ void GekkoSession::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::INT, "runahead", PROPERTY_HINT_RANGE, "0,15"),
                  "set_runahead",
                  "get_runahead");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "polls_per_tick", PROPERTY_HINT_RANGE, "1,8"),
+                 "set_polls_per_tick",
+                 "get_polls_per_tick");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "prediction_window", PROPERTY_HINT_RANGE, "0,64"),
                  "set_prediction_window",
                  "get_prediction_window");

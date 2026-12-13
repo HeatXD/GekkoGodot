@@ -75,6 +75,7 @@ Runs the match. One per match scene.
 | `input_delay` | Ticks of delay. Fewer rollbacks, more lag. |
 | `runahead` | Runs ticks ahead to hide your own input lag. Costs CPU. |
 | `prediction_window` | How far ahead it may guess. |
+| `polls_per_tick` | Network polls per tick. Never faster than every 2 ms. |
 | `max_spectators` | Spectator slots on the host. |
 | `spectator_delay` | Ticks spectators stay behind. |
 | `local_action_prefixes` | Input map prefixes for local players, like `p1_`, `p2_`. |
