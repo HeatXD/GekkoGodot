@@ -1,0 +1,50 @@
+# Testing
+
+## Run everything
+
+Build first, then:
+
+```
+bash tests/run.sh path/to/godot
+```
+
+Every check prints `PASS` or `FAIL`, then the number that failed. CI runs the same script on Windows and Linux.
+
+## Run one test
+
+```
+godot --headless --path tests/smoke --import
+godot --headless --path tests/smoke -s res://local_test.gd
+```
+
+Online tests need one terminal per peer, the host first:
+
+```
+godot --headless --path tests/smoke -s res://online_test.gd -- --host
+godot --headless --path tests/smoke -s res://online_test.gd
+```
+
+`online_test.gd` takes extra flags, given to every peer:
+
+| Flag | Does |
+| --- | --- |
+| `--lag` | 100 ms latency and 5% packet loss. |
+| `--runahead` | Runahead of 2 ticks. |
+| `--couch` | Two local players on the host. |
+| `--kick` | The host kicks the other player at tick 300. |
+
+The spectator test needs a third terminal with `-- --spectator`.
+
+## What's covered
+
+| Where | Tests |
+| --- | --- |
+| `tests/smoke/*_test.gd` | Local play, rollback, desyncs, replays, spawning, smoothing, animation, helpers. |
+| `tests/smoke/online_*` | Online play, lag, runahead, local players online, kicks, online desyncs. |
+| `tests/smoke/spectator_test.gd` | Spectators joining and pausing. |
+| `tests/smoke/*_check.gd` | Unsaved variable warning and the match log finding a desync. |
+| `tests/example_match.gd` | Both examples, local and online, at full player count. |
+
+## Adding a test
+
+Add `tests/smoke/<name>_test.gd`. Extend `SceneTree`, quit with 0 on pass and 1 on fail. `run.sh` picks it up. Online tests need their own `check` line in `run.sh`.

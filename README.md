@@ -4,7 +4,7 @@ Rollback netcode for Godot 4.8, built on [GekkoNet](https://github.com/HeatXD/Ge
 
 ## Docs
 
-[GekkoGodot for dummies](docs/gekkogodot-for-dummies.md) covers every feature: setup, sessions, sync, online play, spectators, replays and debugging.
+[GekkoGodot for dummies](docs/gekkogodot-for-dummies.md) covers every feature: setup, sessions, sync, online play, spectators, replays and debugging. [Testing](docs/testing.md) covers the test suite.
 
 ## Building
 
@@ -33,12 +33,6 @@ Open either folder in Godot and press play. Pick the player count, then play loc
 ![Eight player arena](docs/arena.png)
 
 Every player can also use the gamepad with their number.
-
-## Tests
-
-```
-bash tests/run.sh path/to/godot
-```
 
 ## License
 
