@@ -4,12 +4,17 @@ const Match := preload("res://match.gd")
 const PORT := 47110
 const TICKS := 600
 const KICK_TICK := 300
+const RETUNE_TICKS := {
+	150: {"prediction_window": 16, "input_delay": 3, "runahead": 1},
+	350: {"prediction_window": 4, "input_delay": 0, "runahead": 0},
+}
 const TIMEOUT_MSEC := 30000
 
 var game: Node
 var host := false
 var kick := false
 var couch := false
+var retune := false
 var slowest_rate := 1000.0
 var rate_total := 0.0
 var rate_samples := 0
@@ -26,6 +31,9 @@ func _initialize() -> void:
 		game.session.input_schema.neutral_after = TICKS - 60
 	if "--runahead" in OS.get_cmdline_user_args():
 		game.session.runahead = 2
+	retune = "--retune" in OS.get_cmdline_user_args()
+	if retune:
+		game.session.max_prediction_window = 16
 	kick = "--kick" in OS.get_cmdline_user_args()
 	if kick:
 		game.session.player_disconnected.connect(finish_kick)
@@ -54,6 +62,14 @@ func on_tick(tick: int) -> void:
 	slowest_rate = minf(slowest_rate, rate)
 	rate_total += rate
 	rate_samples += 1
+
+	if retune and RETUNE_TICKS.has(tick):
+		for setting in RETUNE_TICKS[tick]:
+			game.session.set(setting, RETUNE_TICKS[tick][setting])
+			if game.session.get(setting) != RETUNE_TICKS[tick][setting]:
+				print("%s stayed at %d" % [setting, game.session.get(setting)])
+				quit(1)
+				return
 
 	if kick:
 		if host and tick == KICK_TICK:

@@ -55,6 +55,8 @@ class GekkoSession : public Node {
     int get_polls_per_tick() const;
     void set_prediction_window(int value);
     int get_prediction_window() const;
+    void set_max_prediction_window(int value);
+    int get_max_prediction_window() const;
     void set_spectator_delay(int value);
     int get_spectator_delay() const;
     void set_limited_saving(bool value);
@@ -158,6 +160,7 @@ class GekkoSession : public Node {
     int ticks_per_second = 60;
     int polls_per_tick = 3;
     int prediction_window = 8;
+    int max_prediction_window = 8;
     int spectator_delay = 30;
     bool limited_saving = false;
     bool desync_detection = true;
