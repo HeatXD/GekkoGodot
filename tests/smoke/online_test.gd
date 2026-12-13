@@ -4,6 +4,7 @@ const Match := preload("res://match.gd")
 const PORT := 47110
 const TICKS := 600
 const KICK_TICK := 300
+const SETTLE_TICK := 120
 const RETUNE_TICKS := {
 	150: {"prediction_window": 16, "input_delay": 3, "runahead": 1},
 	350: {"prediction_window": 4, "input_delay": 0, "runahead": 0},
@@ -16,8 +17,10 @@ var kick := false
 var couch := false
 var retune := false
 var slowest_rate := 1000.0
+var fastest_rate := 0.0
 var rate_total := 0.0
 var rate_samples := 0
+var first_tick_msec := 0
 
 
 func _initialize() -> void:
@@ -47,10 +50,10 @@ func _initialize() -> void:
 
 	var peer := ENetMultiplayerPeer.new()
 	if host:
-		peer.create_server(PORT, 1)
+		peer.create_server(arg_value("--port=", PORT), 1)
 		get_multiplayer().peer_connected.connect(start)
 	else:
-		peer.create_client("127.0.0.1", PORT)
+		peer.create_client("127.0.0.1", arg_value("--port=", PORT))
 	get_multiplayer().multiplayer_peer = peer
 
 
@@ -63,8 +66,11 @@ func _physics_process(_delta: float) -> bool:
 
 
 func on_tick(tick: int) -> void:
+	if tick == SETTLE_TICK:
+		first_tick_msec = Time.get_ticks_msec()
 	var rate: float = game.session.get_stats().get("tick_rate", 0.0)
 	slowest_rate = minf(slowest_rate, rate)
+	fastest_rate = maxf(fastest_rate, rate)
 	rate_total += rate
 	rate_samples += 1
 
@@ -90,9 +96,14 @@ func on_tick(tick: int) -> void:
 		return
 
 	var stats: Dictionary = game.session.get_stats()
-	print("%s tick=%d desyncs=%d rollbacks=%s rate avg=%.2f min=%.2f cells=%s" % ["host" if host else "client", tick, game.desyncs, stats.rollback, rate_total / maxi(rate_samples, 1), slowest_rate, game.fingerprint()])
-	if slowest_rate < game.session.ticks_per_second * 0.97 - 0.001:
-		print("slowed below 97%%: %.2f" % slowest_rate)
+	print("%s tick=%d desyncs=%d rollbacks=%s rate avg=%.2f min=%.2f max=%.2f tps=%.2f cells=%s" % ["host" if host else "client", tick, game.desyncs, stats.rollback, rate_total / maxi(rate_samples, 1), slowest_rate, fastest_rate, (tick - SETTLE_TICK) * 1000.0 / (Time.get_ticks_msec() - first_tick_msec), game.fingerprint()])
+	if slowest_rate < game.session.ticks_per_second * 0.97 - 0.001 or fastest_rate > game.session.ticks_per_second * 1.03 + 0.001:
+		print("rate left 97%%..103%%: %.2f..%.2f" % [slowest_rate, fastest_rate])
+		quit(1)
+		return
+	var ticks_per_second := (tick - SETTLE_TICK) * 1000.0 / (Time.get_ticks_msec() - first_tick_msec)
+	if not retune and absf(ticks_per_second - game.session.ticks_per_second) > game.session.ticks_per_second * 0.02:
+		print("ran at %.2f ticks per second" % ticks_per_second)
 		quit(1)
 		return
 	print("fingerprint=%s" % game.fingerprint())

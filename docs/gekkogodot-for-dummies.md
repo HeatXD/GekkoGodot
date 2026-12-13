@@ -175,7 +175,7 @@ For animations that affect the game, like hitboxes. Saved and rolled back. Its s
 
 Connect players with Godot multiplayer. The examples do it in `lobby.gd`. Then the host calls `start_online`.
 
-When one player's game gets ahead, its ticks run up to 3% slower until the others catch up. No frames are skipped.
+When one player's game gets ahead, its ticks run up to 3% slower and the others' up to 3% faster until they line up. No frames are skipped, and the match stays at `ticks_per_second` on average.
 
 ```mermaid
 flowchart LR
