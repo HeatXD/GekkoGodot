@@ -83,8 +83,9 @@ String GekkoOverlay::describe_stats() const {
                         rollback.get("count", 0),
                         rollback.get("last", 0),
                         rollback.get("max", 0));
-        text += vformat("frames ahead %.1f, stalls %d\n",
+        text += vformat("frames ahead %.1f at %.1f Hz, stalls %d\n",
                         stats.get("frames_ahead", 0.0),
+                        stats.get("tick_rate", 0.0),
                         rollback.get("stalls", 0));
         text += vformat("input delay %d, runahead %d\n", stats["input_delay"], stats["runahead"]);
     }

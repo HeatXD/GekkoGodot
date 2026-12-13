@@ -7,6 +7,7 @@ const TICKS := 160
 var session := GekkoSession.new()
 var teleporter := Teleporter.new()
 var smoothing := GekkoSmoothing.new()
+var visual := Node3D.new()
 var teleport_x := -1.0
 var blending_before_teleport := false
 var failures := 0
@@ -22,7 +23,6 @@ func _initialize() -> void:
 	sync.properties = PackedStringArray(["x"])
 	sync.ignored = PackedStringArray(["position"])
 	teleporter.add_child(sync)
-	var visual := Node3D.new()
 	visual.name = "Visual"
 	teleporter.add_child(visual)
 	smoothing.visual = NodePath("../Visual")
@@ -57,8 +57,8 @@ func _process(_delta: float) -> bool:
 		print("smoothing still active after teleport")
 		failures += 1
 
-	var x := teleporter.get_global_transform_interpolated().origin.x
+	var x := visual.global_position.x
 	if x < low - 0.001 or x > presented + 0.001:
-		print("interpolated %.2f outside %.2f..%.2f" % [x, low, presented])
+		print("drawn at %.2f outside %.2f..%.2f" % [x, low, presented])
 		failures += 1
 	return false

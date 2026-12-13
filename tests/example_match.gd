@@ -27,6 +27,7 @@ func _initialize() -> void:
 func start(players: int) -> void:
 	main.player_count.value = players
 	main.session.desync_detected.connect(func(_report: Dictionary) -> void: desyncs += 1)
+	main.session.ticked.connect(finish_at)
 	match role:
 		"local":
 			main._on_local_pressed()
@@ -45,13 +46,16 @@ func _physics_process(_delta: float) -> bool:
 		quit(2)
 		return true
 
-	if tick < ticks:
-		return false
+	return false
+
+
+func finish_at(tick: int) -> void:
+	if tick != ticks:
+		return
 
 	print("%s tick=%d desyncs=%d" % [role, tick, desyncs])
 	print("fingerprint=%d" % fingerprint())
 	quit(1 if desyncs > 0 else 0)
-	return true
 
 
 func press_inputs(tick: int) -> void:

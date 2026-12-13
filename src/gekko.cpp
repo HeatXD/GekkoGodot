@@ -149,15 +149,9 @@ Node* Gekko::spawn_effect(const Ref<PackedScene>& scene, Node* parent, const Var
     return effect;
 }
 
-void Gekko::reset_physics_interpolation(Node* node) {
-    if (!node) {
-        return;
-    }
-
-    if (session) {
-        session->reset_physics_interpolation(node);
-    } else {
-        node->reset_physics_interpolation();
+void Gekko::teleport(Node* node) {
+    if (node && session) {
+        session->teleport(node);
     }
 }
 
@@ -219,8 +213,7 @@ void Gekko::_bind_methods() {
                          &Gekko::spawn_effect,
                          DEFVAL(Variant()),
                          DEFVAL(Variant()));
-    ClassDB::bind_method(D_METHOD("reset_physics_interpolation", "node"),
-                         &Gekko::reset_physics_interpolation);
+    ClassDB::bind_method(D_METHOD("teleport", "node"), &Gekko::teleport);
 
     ADD_PROPERTY(PropertyInfo(Variant::INT, "tick", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE),
                  "",

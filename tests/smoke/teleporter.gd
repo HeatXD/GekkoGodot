@@ -11,7 +11,7 @@ func _gekko_tick(_input: GekkoInput) -> void:
 	x += 1
 	if Gekko.tick == TELEPORT_TICK:
 		x += TELEPORT_OFFSET
-		Gekko.reset_physics_interpolation(self)
+		Gekko.teleport(self)
 	position = Vector3(x, 0, 0)
 	if Gekko.is_resimulating() and Gekko.tick == JITTER_TICK:
 		position.y = 2

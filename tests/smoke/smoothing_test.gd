@@ -24,6 +24,7 @@ func _initialize() -> void:
 		smoothing.visual = NodePath("../Visual")
 		smoothing.blend_ticks = 4
 		smoothing.snap_distance = 16.0
+		smoothing.interpolate = false
 		mover.add_child(smoothing)
 		smoothings.append(smoothing)
 		visuals.append(visual)

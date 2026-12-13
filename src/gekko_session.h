@@ -48,6 +48,9 @@ class GekkoSession : public Node {
     int get_input_delay() const;
     void set_runahead(int value);
     int get_runahead() const;
+    void set_ticks_per_second(int value);
+    int get_ticks_per_second() const;
+    double get_tick_fraction() const;
     void set_polls_per_tick(int value);
     int get_polls_per_tick() const;
     void set_prediction_window(int value);
@@ -89,11 +92,10 @@ class GekkoSession : public Node {
     Ref<GekkoInput> get_input(int handle) const;
     DeterministicRandom& get_random();
     void mark_sync_nodes_changed();
-    void reset_physics_interpolation(Node* node);
+    void teleport(Node* node);
 
     void _ready() override;
     void _process(double delta) override;
-    void _physics_process(double delta) override;
     void _exit_tree() override;
     PackedStringArray _get_configuration_warnings() const override;
 
@@ -126,7 +128,11 @@ class GekkoSession : public Node {
     void handle_start_message(const Dictionary& message);
     void handle_spectate_request(int32_t peer);
 
-    bool should_skip_tick();
+    void poll_if_due();
+    double tick_length() const;
+    void run_clock(double elapsed);
+    void run_tick();
+    void dilate_time();
     void add_local_inputs();
     void handle_game_events();
     void handle_session_events();
@@ -149,6 +155,7 @@ class GekkoSession : public Node {
     int max_spectators = 0;
     int input_delay = 2;
     int runahead = 0;
+    int ticks_per_second = 60;
     int polls_per_tick = 3;
     int prediction_window = 8;
     int spectator_delay = 30;
@@ -175,7 +182,7 @@ class GekkoSession : public Node {
     std::vector<GekkoStateNode*> state_nodes;
     std::vector<GekkoSmoothing*> smoothing_nodes;
     std::vector<GekkoAnimationPlayer*> animation_players;
-    std::vector<ObjectID> interpolation_resets;
+    std::vector<ObjectID> teleported;
     bool sync_nodes_changed = true;
 
     DeterministicRandom random;
@@ -188,7 +195,9 @@ class GekkoSession : public Node {
     bool stalled = false;
     int handled_session_events = 0;
     uint64_t last_poll_usec = 0;
-    int ticks_since_skip = 0;
+    double clock = 0.0;
+    double slowdown = 0.0;
+    double tick_fraction = 0.0;
     int state_bytes = 0;
     int state_bytes_peak = 0;
     int resimulated_ticks = 0;
