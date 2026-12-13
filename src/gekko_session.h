@@ -46,6 +46,8 @@ class GekkoSession : public Node {
     int get_input_delay() const;
     void set_runahead(int value);
     int get_runahead() const;
+    void set_polls_per_tick(int value);
+    int get_polls_per_tick() const;
     void set_prediction_window(int value);
     int get_prediction_window() const;
     void set_spectator_delay(int value);
@@ -145,6 +147,7 @@ class GekkoSession : public Node {
     int max_spectators = 0;
     int input_delay = 2;
     int runahead = 0;
+    int polls_per_tick = 3;
     int prediction_window = 8;
     int spectator_delay = 30;
     bool limited_saving = false;
@@ -178,6 +181,7 @@ class GekkoSession : public Node {
     bool started = false;
     bool stalled = false;
     int handled_session_events = 0;
+    uint64_t last_poll_usec = 0;
     int ticks_since_skip = 0;
     int state_bytes = 0;
     int state_bytes_peak = 0;
