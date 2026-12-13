@@ -18,6 +18,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	role = "host" if "--host" in args else "spectator" if "--spectator" in args else "client"
 	game = Match.new(1 if role == "client" else 0)
+	game.session.ticked.connect(on_tick)
 	root.add_child(game)
 
 	var peer := ENetMultiplayerPeer.new()
@@ -47,28 +48,30 @@ func _physics_process(_delta: float) -> bool:
 		quit(2)
 		return true
 
-	if Gekko.tick == CHECK_TICK and host_fingerprint.is_empty():
-		host_fingerprint = game.fingerprint()
-		if role == "spectator":
-			var file := FileAccess.open(SPECTATOR_FINGERPRINT, FileAccess.WRITE)
-			file.store_string(host_fingerprint)
-			file.close()
-			var buffered: int = game.session.get_stats().get("buffered_ticks", -1)
-			print("spectator tick=%d cells=%s pauses=%d resumes=%d buffered=%d" % [Gekko.tick, host_fingerprint, pauses, resumes, buffered])
-			quit(0 if pauses > 0 and resumes > 0 and buffered >= 0 else 1)
-			return true
-
-	if Gekko.tick < TICKS:
-		return false
-
-	if role == "client":
-		quit(0)
-		return true
-
-	if not FileAccess.file_exists(SPECTATOR_FINGERPRINT):
+	if Gekko.tick < TICKS or role != "host" or not FileAccess.file_exists(SPECTATOR_FINGERPRINT):
 		return false
 
 	var spectator_fingerprint := FileAccess.get_file_as_string(SPECTATOR_FINGERPRINT)
 	print("host tick=%d cells=%s spectator=%s" % [CHECK_TICK, host_fingerprint, spectator_fingerprint])
 	quit(0 if spectator_fingerprint == host_fingerprint else 1)
 	return true
+
+
+func on_tick(tick: int) -> void:
+	if tick == TICKS and role == "client":
+		quit(0)
+		return
+
+	if tick != CHECK_TICK:
+		return
+
+	host_fingerprint = game.fingerprint()
+	if role != "spectator":
+		return
+
+	var file := FileAccess.open(SPECTATOR_FINGERPRINT, FileAccess.WRITE)
+	file.store_string(host_fingerprint)
+	file.close()
+	var buffered: int = game.session.get_stats().get("buffered_ticks", -1)
+	print("spectator tick=%d cells=%s pauses=%d resumes=%d buffered=%d" % [tick, host_fingerprint, pauses, resumes, buffered])
+	quit(0 if pauses > 0 and resumes > 0 and buffered >= 0 else 1)
