@@ -64,12 +64,16 @@ class GekkoSession : public Node {
     bool is_autostart() const;
     void set_transport(const Ref<GekkoTransport>& value);
     Ref<GekkoTransport> get_transport() const;
+    void set_replay_data(const Variant& value);
+    Variant get_replay_data() const;
 
     void start();
     void start_online(const PackedInt32Array& player_peer_ids = PackedInt32Array());
     void start_replay(const String& path);
     void spectate(int host_peer = 1);
     void stop();
+    bool disconnect_player(int handle);
+    String save_replay();
 
     bool is_running() const;
     Mode get_mode() const;
@@ -107,12 +111,14 @@ class GekkoSession : public Node {
     Dictionary describe_input_for_log(const PackedByteArray& input) const;
     void start_recording();
     void save_recording();
+    String write_replay(const unsigned char* replay, unsigned int length);
     void stop_with_reason(const String& reason);
 
     Dictionary describe_config() const;
     String find_config_mismatch(const Dictionary& host_config) const;
 
     void handle_messages();
+    void poll_network();
     void handle_start_message(const Dictionary& message);
     void handle_spectate_request(int32_t peer);
 
@@ -171,12 +177,14 @@ class GekkoSession : public Node {
     bool resimulating = false;
     bool started = false;
     bool stalled = false;
+    int handled_session_events = 0;
     int ticks_since_skip = 0;
     int state_bytes = 0;
     int state_bytes_peak = 0;
     int resimulated_ticks = 0;
     String last_desync;
     bool recording = false;
+    Variant replay_data;
     Dictionary start_message;
     DesyncReporter desync_reporter;
     MatchLog match_log;

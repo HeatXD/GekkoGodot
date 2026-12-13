@@ -8,7 +8,8 @@ var movers: Array[Node2D] = []
 var desyncs := 0
 
 
-func _init(input_pattern := 0, synced := PackedStringArray(["velocity", "cell"])) -> void:
+func _init(input_pattern := 0, synced := PackedStringArray(["velocity", "cell"]), players := 2) -> void:
+	session.num_players = players
 	session.input_schema = ScriptedInput.new(input_pattern)
 	session.desync_detected.connect(func(_report: Dictionary) -> void: desyncs += 1)
 	add_child(session)

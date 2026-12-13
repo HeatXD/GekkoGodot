@@ -10,6 +10,8 @@ const SPECTATOR_FINGERPRINT := "user://spectator_fingerprint.txt"
 var game: Node
 var role := "client"
 var host_fingerprint := ""
+var pauses := 0
+var resumes := 0
 
 
 func _initialize() -> void:
@@ -27,6 +29,9 @@ func _initialize() -> void:
 	else:
 		peer.create_client("127.0.0.1", PORT)
 		if role == "spectator":
+			game.session.spectator_delay = 30
+			game.session.spectator_paused.connect(func() -> void: pauses += 1)
+			game.session.spectator_resumed.connect(func() -> void: resumes += 1)
 			get_multiplayer().connected_to_server.connect(func() -> void: game.session.spectate())
 	get_multiplayer().multiplayer_peer = peer
 
@@ -48,8 +53,9 @@ func _physics_process(_delta: float) -> bool:
 			var file := FileAccess.open(SPECTATOR_FINGERPRINT, FileAccess.WRITE)
 			file.store_string(host_fingerprint)
 			file.close()
-			print("spectator tick=%d cells=%s" % [Gekko.tick, host_fingerprint])
-			quit(0)
+			var buffered: int = game.session.get_stats().get("buffered_ticks", -1)
+			print("spectator tick=%d cells=%s pauses=%d resumes=%d buffered=%d" % [Gekko.tick, host_fingerprint, pauses, resumes, buffered])
+			quit(0 if pauses > 0 and resumes > 0 and buffered >= 0 else 1)
 			return true
 
 	if Gekko.tick < TICKS:

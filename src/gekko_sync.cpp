@@ -246,7 +246,7 @@ void GekkoSync::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "properties"),
                  "set_properties",
                  "get_properties");
-    ADD_PROPERTY(PropertyInfo(Variant::INT, "player", PROPERTY_HINT_RANGE, "-1,7"),
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "player", PROPERTY_HINT_RANGE, "-1,7,1,or_greater"),
                  "set_player",
                  "get_player");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "active"), "set_active", "is_active");
