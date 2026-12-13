@@ -101,9 +101,9 @@ func on_tick(tick: int) -> void:
 		print("rate left 97%%..103%%: %.2f..%.2f" % [slowest_rate, fastest_rate])
 		quit(1)
 		return
-	var ticks_per_second := (tick - SETTLE_TICK) * 1000.0 / (Time.get_ticks_msec() - first_tick_msec)
-	if not retune and absf(ticks_per_second - game.session.ticks_per_second) > game.session.ticks_per_second * 0.02:
-		print("ran at %.2f ticks per second" % ticks_per_second)
+	var average_rate := rate_total / maxi(rate_samples, 1)
+	if absf(average_rate - game.session.ticks_per_second) > game.session.ticks_per_second * 0.01:
+		print("time dilation averaged %.2f Hz" % average_rate)
 		quit(1)
 		return
 	print("fingerprint=%s" % game.fingerprint())
