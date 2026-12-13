@@ -33,6 +33,7 @@ godot --headless --path tests/smoke -s res://online_test.gd
 | `--window=16` | Sets `prediction_window` and `max_prediction_window`. |
 | `--delay=3` | Sets `input_delay`. |
 | `--limited` | Turns on `limited_saving`. |
+| `--mixed` | Gives the host and client different local settings. |
 | `--port=47200` | Runs on another port, to run several matches at once. |
 | `--runahead` | Runahead of 2 ticks. |
 | `--couch` | Two local players on the host. |

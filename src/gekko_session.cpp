@@ -892,13 +892,11 @@ Dictionary GekkoSession::describe_config() const {
 }
 
 String GekkoSession::find_config_mismatch(const Dictionary& host_config) const {
-    Dictionary local_config = describe_config();
-    Dictionary all_keys = local_config.duplicate();
-    all_keys.merge(host_config);
+    static const char* SHARED_SETTINGS[] = {
+        "num_players", "input_size", "ticks_per_second", "state_format"};
 
-    Array keys = all_keys.keys();
-    for (int i = 0; i < keys.size(); i++) {
-        Variant key = keys[i];
+    Dictionary local_config = describe_config();
+    for (const char* key : SHARED_SETTINGS) {
         if (local_config.get(key, Variant()) != host_config.get(key, Variant())) {
             return vformat("%s is %s here but %s on the host",
                            key,
@@ -948,13 +946,15 @@ void GekkoSession::handle_start_message(const Dictionary& message) {
 
     set_num_players(players.size());
 
-    String mismatch = find_config_mismatch(message.get("config", Dictionary()));
+    Dictionary host_config = message.get("config", Dictionary());
+    String mismatch = find_config_mismatch(host_config);
     if (!mismatch.is_empty()) {
         UtilityFunctions::push_error("GekkoSession cannot join: " + mismatch + ".");
         emit_signal("session_stopped", mismatch);
         return;
     }
 
+    max_state_bytes = std::max(max_state_bytes, int(host_config.get("max_state_bytes", 0)));
     uint64_t seed = uint64_t(int64_t(message.get("seed", 0)));
 
     if (spectating) {
