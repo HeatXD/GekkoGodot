@@ -9,6 +9,14 @@ on:
       - "thirdparty/**"
       - "SConstruct"
   pull_request:
+    paths:
+      - "src/**"
+      - "addons/**"
+      - "thirdparty/**"
+      - "SConstruct"
+      - "tests/**"
+      - "examples/**"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 concurrency:
