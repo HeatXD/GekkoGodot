@@ -2,6 +2,8 @@
 
 Rollback netcode for Godot 4.8, built on [GekkoNet](https://github.com/HeatXD/GekkoNet).
 
+New to rollback? Start with [GekkoGodot for dummies](docs/gekkogodot-for-dummies.md).
+
 ## Building
 
 ```
@@ -67,7 +69,19 @@ Debug builds also log every confirmed tick to `user://gekko/logs/<match>/<peer>.
 
 ## Examples
 
-`examples/2d` is the GekkoGame pong from GekkoNet, rebuilt in Godot for 2 to 4 players. `examples/3d` is a small arena game for 2 to 8 players, built from basic shapes. Pick the player count, then play locally or host and join. Online matches connect every player directly through an ENet mesh, set up by `lobby.gd`.
+Open either folder in Godot and press play. Pick the player count, then play locally or host and join. Online matches connect every player directly through an ENet mesh, set up by `lobby.gd`.
+
+### Pong, 2 to 4 players
+
+`examples/2d` is the GekkoGame pong from GekkoNet, rebuilt in Godot.
+
+![Four player pong](docs/pong.png)
+
+### Arena, 2 to 8 players
+
+`examples/3d` is a small arena game built from basic shapes. Push the others off the platform.
+
+![Eight player arena](docs/arena.png)
 
 Pong uses WASD, the arrow keys, IJKL and the numpad for players 1 to 4. In the arena, player 1 uses WASD and player 2 the arrow keys. Every player can also use the gamepad with their number.
 
