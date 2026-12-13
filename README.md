@@ -2,6 +2,10 @@
 
 Rollback netcode for Godot 4.8, built on [GekkoNet](https://github.com/HeatXD/GekkoNet).
 
+## Download
+
+Every push to `main` builds a release for Windows, Linux and macOS. Get `GekkoGodot-Release.zip` from the [latest release](https://github.com/HeatXD/GekkoGodot/releases/latest) and copy `addons/gekkonet` into your project.
+
 ## Docs
 
 [GekkoGodot for dummies](docs/gekkogodot-for-dummies.md) covers every feature: setup, sessions, sync, online play, spectators, replays and debugging. [Testing](docs/testing.md) covers the test suite.

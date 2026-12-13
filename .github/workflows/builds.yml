@@ -3,7 +3,6 @@ name: Builds
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -159,16 +158,20 @@ jobs:
       - name: Create the addon archive
         run: |
           cp LICENSE README.md addons/gekkonet/
-          zip -qr gekkonet-godot.zip addons/gekkonet
+          zip -qr GekkoGodot-Release.zip addons/gekkonet
 
       - uses: actions/upload-artifact@v4
         with:
           name: gekkonet-godot
           path: addons/gekkonet
 
+      - name: Generate release tag
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: echo "TAG=v$(date +'%Y%m%d%H%M%S')-$(git rev-parse --short HEAD)" >> $GITHUB_ENV
+
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          files: gekkonet-godot.zip
-          generate_release_notes: true
+          tag_name: ${{ env.TAG }}
+          files: GekkoGodot-Release.zip
