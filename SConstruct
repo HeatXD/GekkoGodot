@@ -15,7 +15,7 @@ env["CXXFLAGS"] = [
 
 gekkolib = "thirdparty/GekkoNet/GekkoLib/"
 
-env.Append(CPPPATH=["src/", gekkolib + "include", gekkolib + "include/private", gekkolib + "thirdparty"])
+env.Append(CPPPATH=["src/", gekkolib + "include", gekkolib + "include/private", gekkolib + "thirdparty", "thirdparty/xxHash"])
 env.Append(CPPDEFINES=["GEKKONET_STATIC", "GEKKONET_NO_ASIO"])
 
 sources = Glob("src/*.cpp") + Glob(gekkolib + "src/*.cpp")
