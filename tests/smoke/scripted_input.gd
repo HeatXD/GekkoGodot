@@ -3,6 +3,7 @@ extends GekkoInputSchema
 var samples := 0
 var pattern := 0
 var neutral_after := -1
+var prefixes := {}
 
 
 func _init(input_pattern := 0) -> void:
@@ -14,8 +15,9 @@ func _init(input_pattern := 0) -> void:
 	]
 
 
-func _sample(local_index: int, _prefix: String) -> Dictionary:
+func _sample(local_index: int, prefix: String) -> Dictionary:
 	samples += 1
+	prefixes[local_index] = prefix
 	if neutral_after >= 0 and samples > neutral_after:
 		return {}
 	var phase := samples / 7 + (local_index + pattern) * 3

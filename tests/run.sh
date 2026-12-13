@@ -85,6 +85,9 @@ done
 check "smoke unsynced detector" detects_unsynced "$smoke" -s res://unsynced_check.gd
 check "smoke online" online "$smoke" res://online_test.gd "--host" ""
 check "smoke online with 100 ms and 5% loss" online "$smoke" res://online_test.gd "--host --lag" "--lag"
+check "smoke online with runahead" online "$smoke" res://online_test.gd "--host --lag --runahead" "--lag --runahead"
+check "smoke online with two players on the host" online "$smoke" res://online_test.gd "--host --couch" "--couch"
+check "smoke online kick" online "$smoke" res://online_test.gd "--host --kick" "--kick"
 check "smoke online desync" online "$smoke" res://online_desync_test.gd "--host" ""
 check "smoke match log finds the desync" single "$smoke" -s res://match_log_check.gd
 check "smoke spectator" online "$smoke" res://spectator_test.gd "--host" "" "--spectator"
