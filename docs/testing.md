@@ -39,10 +39,10 @@ The spectator test needs a third terminal with `-- --spectator`.
 
 | Where | Tests |
 | --- | --- |
-| `tests/smoke/*_test.gd` | Local play, rollback, desyncs, replays, spawning, smoothing, animation, helpers. |
+| `tests/smoke/*_test.gd` | Local play, rollback, desyncs, replays, spawning, smoothing, animation, helpers, sleeping objects. |
 | `tests/smoke/online_*` | Online play, lag, runahead, local players online, kicks, online desyncs. |
 | `tests/smoke/spectator_test.gd` | Spectators joining and pausing. |
-| `tests/smoke/*_check.gd` | Unsaved variable warning and the match log finding a desync. |
+| `tests/smoke/*_check.gd` | Unsaved variable and sleeping object warnings, and the match log finding a desync. |
 | `tests/example_match.gd` | Both examples, local and online, at full player count. |
 
 ## Adding a test
