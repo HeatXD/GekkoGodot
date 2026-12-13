@@ -32,6 +32,7 @@ godot --headless --path tests/smoke -s res://online_test.gd
 | `--latency=150` | With `--lag`, ms each way. 150 is a 300 ms ping. |
 | `--window=16` | Sets `prediction_window` and `max_prediction_window`. |
 | `--delay=3` | Sets `input_delay`. |
+| `--port=47200` | Runs on another port, to run several matches at once. |
 | `--runahead` | Runahead of 2 ticks. |
 | `--couch` | Two local players on the host. |
 | `--kick` | The host kicks the other player at tick 300. |
@@ -44,7 +45,7 @@ The spectator test needs a third terminal with `-- --spectator`.
 | Where | Tests |
 | --- | --- |
 | `tests/smoke/*_test.gd` | Local play, rollback, desyncs, replays, spawning, smoothing, animation, helpers, sleeping objects, the tick clock. |
-| `tests/smoke/online_*` | Online play, lag up to 300 ms ping, runahead, local players online, kicks, online desyncs, slowing down when ahead. |
+| `tests/smoke/online_*` | Online play, lag up to 300 ms ping, runahead, local players online, kicks, online desyncs, keeping to the tick rate. |
 | `tests/smoke/spectator_test.gd` | Spectators joining and pausing. |
 | `tests/smoke/*_check.gd` | Unsaved variable and sleeping object warnings, and the match log finding a desync. |
 | `tests/example_match.gd` | Both examples, local and online, at full player count. |

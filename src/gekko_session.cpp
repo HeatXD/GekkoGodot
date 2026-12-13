@@ -31,8 +31,9 @@ static const int MAX_PREDICTION_WINDOW = 64;
 static const int MAX_INPUT_BYTES_PER_PACKET = 1024;
 static const int TESTED_PLAYERS = 8;
 static const int MAX_PLAYERS = 255;
-static const double SLOWDOWN_PER_FRAME_AHEAD = 0.01;
-static const double MAX_SLOWDOWN = 0.03;
+static const double DILATION_PER_FRAME_AHEAD = 0.01;
+static const double MAX_DILATION = 0.03;
+static const double FRAMES_AHEAD_DEAD_ZONE = 0.5;
 static const int MAX_TICKS_PER_FRAME = 8;
 static const int IDLE_CHECK_SPREAD = 16;
 static const uint64_t MIN_USEC_BETWEEN_POLLS = 2000;
@@ -403,7 +404,7 @@ Dictionary GekkoSession::get_stats() const {
     }
 
     stats["frames_ahead"] = gekko_frames_ahead(network->get());
-    stats["tick_rate"] = ticks_per_second * (1.0 - slowdown);
+    stats["tick_rate"] = ticks_per_second * (1.0 - dilation);
     if (mode == MODE_SPECTATE) {
         stats["buffered_ticks"] = gekko_spectator_buffered_frames(network->get());
     }
@@ -521,7 +522,7 @@ void GekkoSession::poll_network() {
 }
 
 double GekkoSession::tick_length() const {
-    return 1.0 / (ticks_per_second * (1.0 - slowdown));
+    return 1.0 / (ticks_per_second * (1.0 - dilation));
 }
 
 void GekkoSession::run_clock(double elapsed) {
@@ -565,12 +566,17 @@ void GekkoSession::run_tick() {
 
 void GekkoSession::dilate_time() {
     if (mode != MODE_ONLINE) {
-        slowdown = 0.0;
+        dilation = 0.0;
         return;
     }
 
-    double ahead = std::max(double(gekko_frames_ahead(network->get())), 0.0);
-    slowdown = std::min(ahead * SLOWDOWN_PER_FRAME_AHEAD, MAX_SLOWDOWN);
+    double ahead = gekko_frames_ahead(network->get());
+    if (std::abs(ahead) < FRAMES_AHEAD_DEAD_ZONE) {
+        dilation = 0.0;
+        return;
+    }
+
+    dilation = std::clamp(ahead * DILATION_PER_FRAME_AHEAD, -MAX_DILATION, MAX_DILATION);
 }
 
 double GekkoSession::get_tick_fraction() const {
@@ -763,7 +769,7 @@ void GekkoSession::prepare_simulation(Mode new_mode, uint64_t seed) {
     stalled = false;
     started = false;
     clock = 0.0;
-    slowdown = 0.0;
+    dilation = 0.0;
     tick_fraction = 0.0;
     sync_nodes_changed = true;
     sync_paths.clear();

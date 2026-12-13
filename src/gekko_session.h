@@ -199,7 +199,7 @@ class GekkoSession : public Node {
     int handled_session_events = 0;
     uint64_t last_poll_usec = 0;
     double clock = 0.0;
-    double slowdown = 0.0;
+    double dilation = 0.0;
     double tick_fraction = 0.0;
     int state_bytes = 0;
     int state_bytes_peak = 0;
