@@ -33,6 +33,7 @@ func _initialize() -> void:
 	if window > 0:
 		game.session.max_prediction_window = window
 		game.session.prediction_window = window
+	game.session.input_delay = arg_value("--delay=", game.session.input_delay)
 	if "--runahead" in OS.get_cmdline_user_args():
 		game.session.runahead = 2
 	retune = "--retune" in OS.get_cmdline_user_args()

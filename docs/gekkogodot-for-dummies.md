@@ -182,6 +182,18 @@ flowchart LR
     join[Host or join] --> lobby[Lobby connects all] --> start[Host: start_online] --> match[Match runs]
 ```
 
+### High ping
+
+Mix input delay and rollback. Delay hides part of the ping, rollback hides the rest. Measured with 5% packet loss:
+
+| Ping | `input_delay` | `max_prediction_window` |
+| --- | --- | --- |
+| Up to 150 ms | 0 to 2 | 8 |
+| 300 ms | 3 to 4 | 8 |
+| 600 ms | 6 to 8 | 16 |
+
+Use more delay if the game keeps stalling, less if it feels sluggish.
+
 ### Several players on one machine
 
 List a peer once per player. Each local player reads its own prefix from `local_action_prefixes`.
