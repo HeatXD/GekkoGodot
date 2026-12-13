@@ -1,0 +1,289 @@
+# GekkoGodot for dummies
+
+Rollback netcode for Godot 4.8. Every player runs the game. Late inputs are guessed, then corrected.
+
+1. [How it works](#1-how-it-works)
+2. [Quick start](#2-quick-start)
+3. [The rules](#3-the-rules)
+4. [Core features](#4-core-features)
+5. [Online](#5-online)
+6. [Debugging](#6-debugging)
+7. [Reference](#7-reference)
+
+## 1. How it works
+
+Every tick is saved. If a guessed input was wrong, the game loads the save and replays the ticks.
+
+```mermaid
+flowchart LR
+    save[Save tick] --> run[Run with guess] --> right{Guess right?}
+    right -- yes --> next[Next tick]
+    right -- no --> load[Load save] --> replay[Replay ticks] --> next
+    next --> save
+```
+
+## 2. Quick start
+
+1. Copy `addons/gekkonet` into your project and enable the GekkoNet plugin.
+2. Add a **GekkoSession** to your match scene.
+3. Give it a **GekkoInputSchema** with your buttons and axes.
+4. Add a **GekkoSync** under each game object. List the variables to save.
+5. Write your logic in `_gekko_tick(input)`.
+6. Call `session.start()`.
+
+![Pong scene tree](guide/scene.png)
+
+1. The session.
+2. A game object with `_gekko_tick`.
+3. Its GekkoSync.
+
+```gdscript
+func _gekko_tick(input: GekkoInput) -> void:
+    position_fp += Vector2i(input.get_axis(&"move_x"), 0) * 4
+```
+
+## 3. The rules
+
+A tick can run many times and must match on every machine.
+
+- Change the game only in `_gekko_tick`.
+- Save every variable it changes.
+- Whole numbers for logic. Floats only for drawing.
+- `Gekko.randi()`, not `randi()`.
+- `GekkoTimer`, not `Timer`.
+- `Gekko.play_sound`, not `AudioStreamPlayer.play()`.
+
+## 4. Core features
+
+### GekkoSession
+
+Runs the match. One per match scene.
+
+| Call | Does |
+| --- | --- |
+| `start()` | Local play. |
+| `start_online(peer_ids)` | Online, called by the host. |
+| `spectate(host_peer)` | Watch a match. |
+| `start_replay(path)` | Play a recording. |
+| `save_replay()` | Save the replay so far, mid-match. |
+| `disconnect_player(handle)` | Kick a player. |
+| `stop()` | End the match. |
+
+| Property | Does |
+| --- | --- |
+| `num_players` | Players in the match. Above 8 warns: untested. |
+| `input_delay` | Ticks of delay. Fewer rollbacks, more lag. |
+| `runahead` | Runs ticks ahead to hide your own input lag. Costs CPU. |
+| `prediction_window` | How far ahead it may guess. |
+| `max_spectators` | Spectator slots on the host. |
+| `spectator_delay` | Ticks spectators stay behind. |
+| `local_action_prefixes` | Input map prefixes for local players, like `p1_`, `p2_`. |
+| `replay_data` | Your own data saved in replays, like the stage. |
+| `autostart` | Start local play on load. |
+
+Signals: `session_started`, `session_stopped`, `player_connected`, `player_disconnected`, `stalled`, `resumed`, `spectator_paused`, `spectator_resumed`, `desync_detected`, `replay_saved`.
+
+### GekkoInputSchema and GekkoInput
+
+The schema lists what players can press. `buttons` are on or off. `axes` go from -1 to 1, built from two actions.
+
+```gdscript
+# axes entry: {"name": &"move_x", "negative": &"left", "positive": &"right"}
+if input.is_just_pressed(&"jump"):
+    velocity.y = -10
+var x := input.get_axis(&"move_x")
+```
+
+`GekkoInput` also has `is_pressed`, `is_just_released` and `get_handle` (which player). To read input your own way, extend the schema and override `_sample`.
+
+### GekkoSync
+
+Saves one object and feeds it input.
+
+- `properties`: variables to save.
+- `player`: whose input it gets. -1 for none.
+- `active`: off skips the object.
+- `ignored`: display-only variables, so the debugger leaves them alone.
+
+For state that isn't a plain variable, add `_gekko_save(state)` and `_gekko_load(state)` and use the dictionary.
+
+### Gekko helpers
+
+A global, usable anywhere.
+
+| Call | Does |
+| --- | --- |
+| `Gekko.tick` | Current tick. |
+| `Gekko.randi()`, `randf()`, `randi_range(a, b)` | Synced random numbers. |
+| `Gekko.get_input(player)` | Any player's input this tick. |
+| `Gekko.is_resimulating()` | True while replaying ticks. |
+| `Gekko.play_sound(stream, position)` | Sound that plays once. |
+| `Gekko.spawn_effect(scene, parent, position)` | Particles or flashes, once. |
+
+### GekkoTimer
+
+A `Timer` that counts ticks and rolls back.
+
+- `wait_ticks`, `one_shot`, `autostart`.
+- `start()`, `stop()`, `time_left`.
+- Emits `timeout`.
+
+### GekkoSpawner
+
+Adds and removes synced objects. Rollback undoes them correctly.
+
+```gdscript
+spawner.spawn(BULLET, {"cell": cell})
+spawner.despawn(bullet)
+
+# in bullet.gd
+func _gekko_spawn(data: Dictionary) -> void:
+    cell = data.cell
+```
+
+### GekkoSmoothing
+
+After a rollback an object can jump. This slides its sprite there instead.
+
+- `visual`: the node to slide.
+- `blend_ticks`: how long.
+- `snap_distance`: bigger jumps stay instant, like teleports.
+
+### GekkoAnimationPlayer
+
+For animations that affect the game, like hitboxes. Saved and rolled back. Its sounds and method calls don't repeat.
+
+## 5. Online
+
+### Hosting and joining
+
+Connect players with Godot multiplayer. The examples do it in `lobby.gd`. Then the host calls `start_online`.
+
+```mermaid
+flowchart LR
+    join[Host or join] --> lobby[Lobby connects all] --> start[Host: start_online] --> match[Match runs]
+```
+
+### Several players on one machine
+
+List a peer once per player. Each local player reads its own prefix from `local_action_prefixes`.
+
+```gdscript
+session.num_players = 3
+session.start_online([1, 1, guest_peer])  # two on the host, one guest
+```
+
+### Spectators
+
+Set `max_spectators` on the host. Spectators connect and call `spectate()`, even mid-match. `spectator_delay` keeps them behind the players. `spectator_paused` fires while they wait for input.
+
+### Replays
+
+Turn on `gekko/debug/record_matches`. Matches save to `user://gekko/replays/`. Play one with `start_replay(path)`. Set `replay_data` before starting to store your own info, and read it back after `start_replay`.
+
+### Custom networking
+
+By default it uses Godot multiplayer. For something else, like Steam, extend `GekkoTransport`, implement `_get_local_peer`, `_send` and `_poll`, and call `receive` with incoming packets. Set it as the session's `transport`.
+
+## 6. Debugging
+
+Debug builds only. Export a release build and it all goes away.
+
+### How to use it
+
+1. Open Project Settings, turn on **Advanced Settings**, go to `gekko/debug`.
+2. Most tools are already on. Turn on `overlay`, `tick_log` and `record_matches` if you want them.
+3. Play. Warnings show up in the Output panel.
+4. Something looks wrong? Follow the chart.
+
+```mermaid
+flowchart TD
+    play[Play a match] --> warn{Warning?}
+    warn -->|unsaved variable| save[Add it to properties]
+    warn -->|desync| panel[Open the GekkoNet panel]
+    panel --> tick[Go to the first bad tick]
+    tick --> save
+    warn -->|none| lag[Try again with fake lag]
+```
+
+Test online on one PC: run two instances from **Debug → Customize Run Instances**, host in one and join from the other.
+
+### Overlay
+
+Press F3 in game.
+
+![Overlay in an online match](guide/overlay.png)
+
+1. Mode and tick.
+2. Rollbacks so far.
+3. Fake lag in use.
+4. Ping per player.
+
+### Stress test
+
+Local play runs each tick twice and compares. Bugs show up without a second machine.
+
+### Unsaved variable warning
+
+When `_gekko_tick` changes a variable you didn't save, you get:
+
+`ball.gd: hitstop changed inside _gekko_tick but is not saved.`
+
+Add it to `properties`, or to `ignored` if it's only for display.
+
+### Desync reports
+
+When players' games differ, `desync_detected` fires and a report names the object: `user://gekko/desync_<tick>.txt`.
+
+### Match log inspector
+
+The **GekkoNet** panel at the bottom of the editor. It jumps to the first bad tick and shows every value side by side.
+
+```mermaid
+flowchart LR
+    warning[Desync warning] --> panel[Open GekkoNet panel] --> find[Find first bad tick] --> fix[Save the variable]
+```
+
+![GekkoNet panel at a desync](guide/inspector.png)
+
+1. Pick a match.
+2. Previous or next desync.
+3. Show only differences.
+4. Timeline. Red is desynced.
+5. Ticks. The icon marks the first bad one.
+6. The values that differ.
+
+Logs from other machines: copy them into one folder and open it with the folder button.
+
+### Fake lag
+
+Set `simulated_latency_ms`, `simulated_jitter_ms` and `simulated_packet_loss` to test a bad connection on one machine.
+
+### Editor warnings
+
+A yellow icon on a GekkoSync means a name in `properties` doesn't exist.
+
+## 7. Reference
+
+### Settings
+
+Project Settings → `gekko/debug`.
+
+| Setting | Default | Does |
+| --- | --- | --- |
+| `overlay` | off | Shows the overlay at start. F3 toggles it anyway. |
+| `stress_local_play` | on | Runs local ticks twice. |
+| `stress_check_distance` | 7 | How far back the stress test replays. |
+| `unsynced_detector` | on | Warns about unsaved variables. |
+| `match_log` | on | Writes logs for the inspector. |
+| `tick_log` | off | Adds recent inputs to desync reports. |
+| `record_matches` | off | Saves replays. |
+| `simulated_latency_ms`, `simulated_jitter_ms`, `simulated_packet_loss` | 0 | Fake lag. |
+
+### Words
+
+- **Tick**: one game step.
+- **Rollback**: load a save and replay.
+- **Prediction**: guessing a late input.
+- **Desync**: two games disagree.
+- **Deterministic**: same input, same result, everywhere.
