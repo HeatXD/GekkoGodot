@@ -2,6 +2,8 @@
 
 Rollback netcode for Godot 4.8, built on [GekkoNet](https://github.com/HeatXD/GekkoNet).
 
+Godot's built-in physics isn't supported yet: it isn't saved or rolled back. Write gameplay movement and collision in `_gekko_tick`.
+
 ## Download
 
 Every change to the plugin on `main` builds a release for Windows, Linux and macOS. Get `GekkoGodot-Release.zip` from the [latest release](https://github.com/HeatXD/GekkoGodot/releases/latest) and copy `addons/gekkonet` into your project. A Godot Asset Library release is coming in the future.
