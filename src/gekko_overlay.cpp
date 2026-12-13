@@ -16,6 +16,7 @@ static const int PANEL_PADDING = 8;
 static const int FONT_SIZE = 13;
 static const Color PANEL_COLOR = Color(0.05, 0.05, 0.08, 0.8);
 static const char* DESYNC_COLOR = "#ff7366";
+static const char* WARNING_COLOR = "#ffcc4d";
 static const char* MODE_NAMES[] = {"idle", "local", "online", "replay", "spectating"};
 
 void GekkoOverlay::_ready() {
@@ -91,6 +92,7 @@ String GekkoOverlay::describe_stats() const {
     }
 
     text += vformat("state %d B, peak %d B\n", stats["state_bytes"], stats["state_bytes_peak"]);
+    text += describe_performance(stats);
 
     SimulatedNetwork network = GekkoSettings::simulated_network();
     if (mode == GekkoSession::MODE_ONLINE && network.is_active()) {
@@ -114,6 +116,27 @@ String GekkoOverlay::describe_stats() const {
     }
 
     return text.strip_edges();
+}
+
+String GekkoOverlay::describe_performance(const Dictionary& stats) const {
+    Dictionary performance = stats.get("performance", Dictionary());
+    double frame_ms = double(performance.get("frame_usec", 0.0)) / 1000.0;
+    double peak_ms = double(performance.get("update_peak_usec", 0.0)) / 1000.0;
+    int budget = performance.get("rollback_budget", 0);
+    int window = stats.get("max_prediction_window", 0);
+
+    String text = vformat("tick %.2f ms, save %.2f ms, load %.2f ms\n",
+                          double(performance.get("tick_usec", 0.0)) / 1000.0,
+                          double(performance.get("save_usec", 0.0)) / 1000.0,
+                          double(performance.get("load_usec", 0.0)) / 1000.0);
+
+    String budget_line =
+        vformat("rollback budget %d ticks, update peak %.2f of %.2f ms", budget, peak_ms, frame_ms);
+    if (budget < window || peak_ms > frame_ms) {
+        budget_line = vformat("[color=%s]%s[/color]", WARNING_COLOR, budget_line);
+    }
+
+    return text + budget_line + "\n";
 }
 
 void GekkoOverlay::_bind_methods() {}

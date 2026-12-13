@@ -397,7 +397,9 @@ Dictionary GekkoSession::get_stats() const {
     stats["resimulated_ticks"] = resimulated_ticks;
     stats["input_delay"] = input_delay;
     stats["runahead"] = runahead;
+    stats["max_prediction_window"] = max_prediction_window;
     stats["last_desync"] = last_desync;
+    stats["performance"] = performance.describe(1000000.0 / ticks_per_second);
 
     if (!network) {
         return stats;
@@ -550,7 +552,9 @@ void GekkoSession::run_tick() {
     router->poll();
     dilate_time();
     add_local_inputs();
+    Stopwatch update;
     handle_game_events();
+    performance.record_update(update.elapsed_usec());
 
     if (!network) {
         return;
@@ -770,6 +774,7 @@ void GekkoSession::prepare_simulation(Mode new_mode, uint64_t seed) {
     started = false;
     clock = 0.0;
     dilation = 0.0;
+    performance.reset();
     tick_fraction = 0.0;
     sync_nodes_changed = true;
     sync_paths.clear();
@@ -999,24 +1004,33 @@ void GekkoSession::handle_game_events() {
         GekkoGameEvent* event = events[i];
 
         switch (event->type) {
-        case GekkoAdvanceEvent:
+        case GekkoAdvanceEvent: {
+            Stopwatch stopwatch;
             advance(event->data.adv.frame,
                     event->data.adv.inputs,
                     event->data.adv.rolling_back,
                     event->data.adv.running_ahead);
+            performance.record_tick(stopwatch.elapsed_usec());
             advanced = true;
             break;
-        case GekkoSaveEvent:
+        }
+        case GekkoSaveEvent: {
+            Stopwatch stopwatch;
             if (!save(event->data.save.frame,
                       event->data.save.state,
                       event->data.save.state_len,
                       event->data.save.checksum)) {
                 return;
             }
+            performance.record_save(stopwatch.elapsed_usec());
             break;
-        case GekkoLoadEvent:
+        }
+        case GekkoLoadEvent: {
+            Stopwatch stopwatch;
             load(event->data.load.state, event->data.load.state_len);
+            performance.record_load(stopwatch.elapsed_usec());
             break;
+        }
         default:
             break;
         }
