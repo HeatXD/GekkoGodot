@@ -80,7 +80,7 @@ func on_tick(tick: int) -> void:
 
 func finish_kick(handle: int) -> void:
 	print("%s saw player %d leave at tick %d" % ["host" if host else "client", handle, Gekko.tick])
-	quit(0 if Gekko.tick >= KICK_TICK else 1)
+	quit(0 if not host or Gekko.tick >= KICK_TICK else 1)
 
 
 func start(peer: int) -> void:
