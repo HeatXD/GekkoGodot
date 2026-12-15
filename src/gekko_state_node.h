@@ -9,6 +9,9 @@ class GekkoStateNode : public Node {
 
   public:
     virtual void advance();
+    virtual void post_advance();
+    virtual void pre_load();
+    virtual void post_load();
     virtual Array save_state() const;
     virtual void load_state(const Array& state);
 

@@ -151,6 +151,7 @@ class GekkoSession : public Node {
     Node* sync_root() const;
     void write_state(int frame);
     void read_state(const uint8_t* body, uint32_t length);
+    void read_nodes(const uint8_t* body, uint32_t length);
     PackedByteArray input_of(int handle) const;
 
     Ref<GekkoInputSchema> input_schema;

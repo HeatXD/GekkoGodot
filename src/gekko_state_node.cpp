@@ -6,6 +6,12 @@ using namespace godot;
 
 void GekkoStateNode::advance() {}
 
+void GekkoStateNode::post_advance() {}
+
+void GekkoStateNode::pre_load() {}
+
+void GekkoStateNode::post_load() {}
+
 Array GekkoStateNode::save_state() const {
     return Array();
 }
