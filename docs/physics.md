@@ -80,7 +80,8 @@ The inspector shows floats, like a shape's size or a body's mass, for easy editi
 | `GekkoBody2D`, `3D` | A static, kinematic or dynamic body. |
 | `GekkoCharacter2D`, `3D` | A body that walks: `velocity` and `move()`. |
 | `GekkoArea2D`, `3D` | A trigger that reports what enters and leaves. |
-| `GekkoCollider2D`, `3D` | Gives its parent body a shape. A body can have several. |
+| `GekkoCollider2D`, `3D` | Gives its parent body or group a shape. A body can have several. |
+| `GekkoColliderGroup2D`, `3D` | Groups colliders under a body with their own layer, mask and trigger. |
 
 Shapes: `GekkoCircleShape2D`, `GekkoRectShape2D`, `GekkoCapsuleShape2D`, `GekkoSphereShape3D`, `GekkoBoxShape3D`, `GekkoCapsuleShape3D`. Colliders draw in the editor, and in game with **Debug → Visible Collision Shapes**.
 
@@ -92,9 +93,29 @@ Shapes: `GekkoCircleShape2D`, `GekkoRectShape2D`, `GekkoCapsuleShape2D`, `GekkoS
 | `disabled` | Takes the shape out of the world until turned back on. |
 | `position`, `rotation` | Where the shape sits on its body. |
 
-Changing a collider, or adding one to a body or removing one, rebuilds its shape like Godot's CollisionShape does. Changes made in `_gekko_tick` or an area signal apply at once and are replayed with the tick. Changes made anywhere else, like the inspector, apply before the next tick.
+Changing a collider, or adding one to a body or group or removing one, rebuilds its shape like Godot's CollisionShape does. Changes made in `_gekko_tick` or an area signal apply at once and are replayed with the tick. Changes made anywhere else, like the inspector, apply before the next tick.
 
 A rollback restores the shapes in the world but not the collider's properties. If a change depends on input, save the properties you change with a GekkoSync on the collider, as with any state.
+
+### Groups
+
+Colliders directly under a body share the body's `collision_layer` and `collision_mask`. To give part of a body other settings, put its colliders under a GekkoColliderGroup2D:
+
+```
+Player             GekkoCharacter2D, layer players
+├── Collider       GekkoCollider2D, the body
+└── Reach          GekkoColliderGroup2D, trigger, mask crates
+    └── GekkoCollider2D
+```
+
+| Property | Does |
+| --- | --- |
+| `collision_layer`, `collision_mask` | Like a body's, for the group's colliders only. |
+| `trigger` | The group notices what it touches without pushing it. |
+| `disabled` | Takes the group out of the world; its colliders draw grey. |
+| `position`, `rotation` | Move its colliders on the body. |
+
+Changing `collision_layer`, `collision_mask`, `trigger` or `disabled` mid-match rebuilds no shapes. A group emits `body_entered(body)` and `body_exited(body)` when it starts and stops touching another body. An area's groups are always triggers.
 
 ### The world
 
@@ -149,7 +170,7 @@ func _gekko_tick(input: GekkoInput) -> void:
 | --- | --- |
 | `is_on_floor()`, `is_on_wall()`, `is_on_ceiling()` | What the last move touched. Rolled back too. |
 | `get_floor_normal()`, `get_wall_normal()` | As values. |
-| `get_hits()` | Every hit of this tick's move: `body`, `point`, `normal`, `travel`, `remainder`. |
+| `get_hits()` | Every hit of this tick's move: `body`, `group`, `point`, `normal`, `travel`, `remainder`. |
 
 `up_direction`, `floor_max_angle`, `max_slides` and `snap_length` tune it. Moving doesn't push dynamic bodies. Push them from the hits:
 
@@ -183,13 +204,13 @@ On the world, with values in and values out:
 ```gdscript
 var hit := world.raycast(from, to, mask, exclude)
 if hit:
-	print(hit.body, hit.point, hit.normal, hit.fraction)
+	print(hit.body, hit.group, hit.point, hit.normal, hit.fraction)
 
 var shape_hit := world.cast_shape(shape, from, to, mask, exclude)
 var bodies := world.overlap_shape(shape, position, mask, exclude)
 ```
 
-`mask` and `exclude` are optional. `fraction` goes from 0 to 1024 along the way. Areas are skipped.
+`mask` and `exclude` are optional. `group` is the GekkoColliderGroup2D that was hit, or null for a collider directly under the body. `fraction` goes from 0 to 1024 along the way. Areas, trigger groups and disabled groups are skipped.
 
 ## 7. Rollback
 
@@ -208,17 +229,18 @@ The world adds its bytes to every save; `get_state_bytes()` gives the current si
 
 | What | Bytes |
 | --- | --- |
-| Empty world | 25 |
-| Static or kinematic body, one collider | 62 to 64 |
-| Dynamic body, one collider | 64 to 66 |
-| Dynamic body resting on the ground | 92 to 93 |
-| Each extra collider | 36 |
+| Empty world | 28 to 29 |
+| Static or kinematic body, one collider | 72 to 74 |
+| Dynamic body, one collider | 74 to 76 |
+| Dynamic body resting on the ground | 104 to 105 |
+| Each extra collider | 29 |
+| Each group with one collider | 41 |
 
 The default `max_state_bytes` of 65536 fits about 600 resting bodies next to a small game. The world warns once when it passes 75% of `max_state_bytes` and errors when it passes it on its own; the session stops when the whole state doesn't fit. Raise `GekkoSession.max_state_bytes` to the size the message gives.
 
 ## 9. Limits
 
 - Positions stay within ±1,048,576 units, speeds within 65,536 units per second, a shape's half size within 1,024 units and its radius within 512. In 2D a long floor is made of several bodies.
-- A body uses at most 256 colliders.
+- A body uses at most 255 groups, and a body or group at most 256 colliders.
 - Body positions come from their node and its parents up to the world. Keep those parents unrotated and unscaled.
 - Body rotation is read once, in whole degrees, and never changes.
