@@ -11,7 +11,8 @@ It is built for gameplay: characters that walk and jump, boxes to push, trigger 
 5. [Areas](#5-areas)
 6. [Queries](#6-queries)
 7. [Rollback](#7-rollback)
-8. [Limits](#8-limits)
+8. [State size](#8-state-size)
+9. [Limits](#9-limits)
 
 ## 1. Quick start
 
@@ -69,7 +70,7 @@ var friction := GekkoFx.parse("0.85")
 
 Adding, subtracting and multiplying by a whole number is plain integer math and already exact.
 
-The inspector shows floats, like a shape's size or a body's mass, for easy editing. They are read once, when the body enters the tree, and turned into values exactly the same way on every machine. Change simulated values at runtime with the fixed properties, never with floats.
+The inspector shows floats, like a shape's size or a body's mass, for easy editing. A body reads them when it enters the tree, and a collider again when it changes. They turn into values exactly the same way on every machine. Change body values at runtime with the fixed properties, never with floats.
 
 ## 3. Nodes
 
@@ -81,7 +82,19 @@ The inspector shows floats, like a shape's size or a body's mass, for easy editi
 | `GekkoArea2D`, `3D` | A trigger that reports what enters and leaves. |
 | `GekkoCollider2D`, `3D` | Gives its parent body a shape. A body can have several. |
 
-Shapes: `GekkoCircleShape2D`, `GekkoRectShape2D`, `GekkoCapsuleShape2D`, `GekkoSphereShape3D`, `GekkoBoxShape3D`, `GekkoCapsuleShape3D`. 2D colliders draw in the editor, and in game with **Debug → Visible Collision Shapes**.
+Shapes: `GekkoCircleShape2D`, `GekkoRectShape2D`, `GekkoCapsuleShape2D`, `GekkoSphereShape3D`, `GekkoBoxShape3D`, `GekkoCapsuleShape3D`. Colliders draw in the editor, and in game with **Debug → Visible Collision Shapes**.
+
+### Colliders
+
+| Property | Does |
+| --- | --- |
+| `shape` | The shape. Editing it changes the body. |
+| `disabled` | Takes the shape out of the world until turned back on. |
+| `position`, `rotation` | Where the shape sits on its body. |
+
+Changing a collider, or adding one to a body or removing one, rebuilds its shape like Godot's CollisionShape does. Changes made in `_gekko_tick` or an area signal apply at once and are replayed with the tick. Changes made anywhere else, like the inspector, apply before the next tick.
+
+A rollback restores the shapes in the world but not the collider's properties. If a change depends on input, save the properties you change with a GekkoSync on the collider, as with any state.
 
 ### The world
 
@@ -189,10 +202,23 @@ func _gekko_spawn(data: Dictionary) -> void:
 	fixed_position = data.position
 ```
 
-## 8. Limits
+## 8. State size
+
+The world adds its bytes to every save; `get_state_bytes()` gives the current size. Measured by `tests/smoke/physics_size_test.gd`:
+
+| What | Bytes |
+| --- | --- |
+| Empty world | 25 |
+| Static or kinematic body, one collider | 62 to 64 |
+| Dynamic body, one collider | 64 to 66 |
+| Dynamic body resting on the ground | 92 to 93 |
+| Each extra collider | 36 |
+
+The default `max_state_bytes` of 65536 fits about 600 resting bodies next to a small game. The world warns once when it passes 75% of `max_state_bytes` and errors when it passes it on its own; the session stops when the whole state doesn't fit. Raise `GekkoSession.max_state_bytes` to the size the message gives.
+
+## 9. Limits
 
 - Positions stay within ±1,048,576 units, speeds within 65,536 units per second, a shape's half size within 1,024 units and its radius within 512. In 2D a long floor is made of several bodies.
-- Colliders are read when their body enters the tree. Adding or changing a collider later does nothing.
+- A body uses at most 256 colliders.
 - Body positions come from their node and its parents up to the world. Keep those parents unrotated and unscaled.
 - Body rotation is read once, in whole degrees, and never changes.
-- 3D colliders don't draw.
