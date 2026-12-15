@@ -1,5 +1,6 @@
 #include "gekko_physics_world.h"
 
+#include "gekko.h"
 #include "gekko_session.h"
 #include "physics_link.h"
 
@@ -138,6 +139,40 @@ int GekkoPhysicsWorld::get_body_count() const {
     return space ? int(space->world().BodyCount()) : 0;
 }
 
+int GekkoPhysicsWorld::get_state_bytes() const {
+    return space ? int(space->save().size()) : 0;
+}
+
+void GekkoPhysicsWorld::check_state_bytes(int bytes) const {
+    GekkoSession* session = Gekko::get_singleton()->get_session();
+    if (!session) {
+        return;
+    }
+
+    int limit = session->get_max_state_bytes();
+    int bodies = get_body_count();
+    if (bytes > limit && !warned_over_limit) {
+        warned_over_limit = true;
+        UtilityFunctions::push_error(
+            vformat("%s saves %d bytes for %d bodies, more than max_state_bytes (%d) on its own. "
+                    "Raise GekkoSession.max_state_bytes to at least %d plus the rest of the state.",
+                    get_name(),
+                    bytes,
+                    bodies,
+                    limit,
+                    bytes));
+    } else if (bytes > limit / 4 * 3 && !warned_near_limit) {
+        warned_near_limit = true;
+        UtilityFunctions::push_warning(
+            vformat("%s saves %d bytes for %d bodies, over 75%% of max_state_bytes (%d). Raise "
+                    "GekkoSession.max_state_bytes before more bodies stop the session.",
+                    get_name(),
+                    bytes,
+                    bodies,
+                    limit));
+    }
+}
+
 void GekkoPhysicsWorld::advance() {
     if (space) {
         space->begin_tick();
@@ -153,7 +188,9 @@ void GekkoPhysicsWorld::post_advance() {
 Array GekkoPhysicsWorld::save_state() const {
     Array state;
     if (space) {
-        state.push_back(space->save());
+        PackedByteArray bytes = space->save();
+        check_state_bytes(int(bytes.size()));
+        state.push_back(bytes);
     }
     return state;
 }
@@ -223,6 +260,7 @@ void GekkoPhysicsWorld::_bind_methods() {
                          DEFVAL(Variant()));
     ClassDB::bind_method(D_METHOD("get_checksum"), &GekkoPhysicsWorld::get_checksum);
     ClassDB::bind_method(D_METHOD("get_body_count"), &GekkoPhysicsWorld::get_body_count);
+    ClassDB::bind_method(D_METHOD("get_state_bytes"), &GekkoPhysicsWorld::get_state_bytes);
 
     ADD_PROPERTY(PropertyInfo(Variant::INT, "solver_iterations", PROPERTY_HINT_RANGE, "1,32,1"),
                  "set_solver_iterations",

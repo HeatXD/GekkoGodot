@@ -33,6 +33,7 @@ class GekkoPhysicsWorld : public GekkoStateNode {
                                    Node* exclude = nullptr) const;
     int64_t get_checksum() const;
     int get_body_count() const;
+    int get_state_bytes() const;
 
     void advance() override;
     void post_advance() override;
@@ -55,8 +56,11 @@ class GekkoPhysicsWorld : public GekkoStateNode {
     GekkoPhysics::QueryFilter filter_for(int64_t mask, Node* exclude) const;
     Dictionary describe_hit(bool found, const GekkoPhysics::RayHit& hit) const;
     int session_ticks_per_second() const;
+    void check_state_bytes(int bytes) const;
 
     int solver_iterations = 8;
+    mutable bool warned_near_limit = false;
+    mutable bool warned_over_limit = false;
     std::unique_ptr<PhysicsSpace> space;
 };
 
