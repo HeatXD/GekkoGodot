@@ -339,7 +339,7 @@ const ShapeGroup* BodyLink::bound_group(Node* container) {
 void BodyLink::apply_group_filter(Node* group) {
     ColliderGroupLink* link = as_group_link(group);
     std::optional<int> index = group_index(group);
-    if (!is_bound() || !link || !index) {
+    if (!is_bound() || space->is_loading() || !link || !index) {
         return;
     }
 
@@ -457,7 +457,7 @@ void BodyLink::set_mask(uint32_t value) {
 }
 
 void BodyLink::apply_filter() {
-    if (!is_bound()) {
+    if (!is_bound() || space->is_loading()) {
         return;
     }
 
