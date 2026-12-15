@@ -85,32 +85,41 @@ BodyDef BodyLink::describe_body() {
     };
 }
 
-void BodyLink::describe_shapes(std::vector<ColliderShape>& shapes) {
-    Node* node = link_node();
+void BodyLink::describe_groups(std::vector<ColliderGroup>& groups) {
+    ColliderGroup own{
+        .def = {.layer = settings.layer, .mask = settings.mask, .is_trigger = is_trigger()}};
+    if (describe_colliders(link_node(), own.shapes)) {
+        groups.push_back(own);
+    }
+
+    for (ColliderGroup& group : groups) {
+        for (ColliderShape& shape : group.shapes) {
+            shape.def.friction = authored_unit(settings.friction);
+            shape.def.restitution = authored_unit(settings.bounce);
+        }
+    }
+}
+
+bool BodyLink::describe_colliders(Node* parent, std::vector<ColliderShape>& shapes) {
     int index = 0;
-    for (int i = 0; i < node->get_child_count() && index < MAX_COLLIDERS; i++) {
-        ColliderLink* collider = as_collider_link(node->get_child(i));
+    for (int i = 0; i < parent->get_child_count() && index < MAX_COLLIDERS; i++) {
+        ColliderLink* collider = as_collider_link(parent->get_child(i));
         if (!collider || collider->is_leaving()) {
             continue;
         }
 
         ColliderShape shape{.collider = uint8_t(index++)};
         if (collider->describe(shape.def)) {
-            shape.def.layer = settings.layer;
-            shape.def.mask = settings.mask;
-            shape.def.is_trigger = is_trigger();
-            shape.def.friction = authored_unit(settings.friction);
-            shape.def.restitution = authored_unit(settings.bounce);
             shapes.push_back(shape);
         }
     }
+    return index > 0;
 }
 
-int BodyLink::collider_index(Node* collider) {
-    Node* node = link_node();
+int BodyLink::collider_index(Node* parent, Node* collider) {
     int index = 0;
-    for (int i = 0; i < node->get_child_count() && index < MAX_COLLIDERS; i++) {
-        Node* child = node->get_child(i);
+    for (int i = 0; i < parent->get_child_count() && index < MAX_COLLIDERS; i++) {
+        Node* child = parent->get_child(i);
         if (child == collider) {
             return index;
         }
@@ -121,15 +130,15 @@ int BodyLink::collider_index(Node* collider) {
 }
 
 void BodyLink::reshape(Node* collider) {
-    int index = collider_index(collider);
+    int index = collider_index(link_node(), collider);
     if (space && index != ALL_COLLIDERS) {
-        space->reshape(this, index);
+        space->reshape(this, 0, index);
     }
 }
 
 void BodyLink::reshape_all() {
     if (space) {
-        space->reshape(this, ALL_COLLIDERS);
+        space->reshape(this, 0, ALL_COLLIDERS);
     }
 }
 
@@ -210,13 +219,17 @@ void BodyLink::set_fixed_velocity(const Vec3& value) {
     space->world().WakeBody(body);
 }
 
-uint32_t BodyLink::get_layer() const {
-    if (is_bound()) {
-        for (ShapeId shape : space->world().BodyShapes(body)) {
-            return space->world().GetShape(shape).layer;
-        }
+const ShapeGroup* BodyLink::bound_group(int group) const {
+    if (!is_bound()) {
+        return nullptr;
     }
-    return settings.layer;
+    ShapeGroupId id = space->group_of(this, group);
+    return id == INVALID_ID ? nullptr : &space->world().GetShapeGroup(id);
+}
+
+uint32_t BodyLink::get_layer() const {
+    const ShapeGroup* own = bound_group(0);
+    return own ? own->layer : settings.layer;
 }
 
 void BodyLink::set_layer(uint32_t value) {
@@ -225,12 +238,8 @@ void BodyLink::set_layer(uint32_t value) {
 }
 
 uint32_t BodyLink::get_mask() const {
-    if (is_bound()) {
-        for (ShapeId shape : space->world().BodyShapes(body)) {
-            return space->world().GetShape(shape).mask;
-        }
-    }
-    return settings.mask;
+    const ShapeGroup* own = bound_group(0);
+    return own ? own->mask : settings.mask;
 }
 
 void BodyLink::set_mask(uint32_t value) {
@@ -243,9 +252,9 @@ void BodyLink::apply_filter() {
         return;
     }
 
-    World& world = space->world();
-    for (ShapeId shape : world.BodyShapes(body)) {
-        world.SetShapeFilter(shape, settings.layer, settings.mask, is_trigger());
+    ShapeGroupId own = space->group_of(this, 0);
+    if (own != INVALID_ID) {
+        space->world().SetGroupFilter(own, settings.layer, settings.mask, is_trigger());
     }
 }
 

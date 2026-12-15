@@ -231,7 +231,7 @@ void GekkoPhysicsWorld::_notification(int what) {
 
     if (what == NOTIFICATION_ENTER_TREE) {
         space = std::make_unique<PhysicsSpace>(WorldDef{
-            .dimensions = is_2d() ? Dimensions::Two : Dimensions::Three,
+            .type = is_2d() ? WorldType::World2D : WorldType::World3D,
             .gravity = initial_gravity(),
             .ticks_per_second = Unit{session_ticks_per_second()},
             .solver_iterations = uint8_t(solver_iterations),

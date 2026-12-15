@@ -56,6 +56,9 @@ void PhysicsSpace::detach(PhysicsLink* link) {
         return;
     }
 
+    for (ShapeGroupId group : physics->BodyGroups(body)) {
+        groups.erase(group);
+    }
     for (ShapeId shape : physics->BodyShapes(body)) {
         colliders.erase(shape);
     }
@@ -104,12 +107,12 @@ const std::vector<MoveHit>& PhysicsSpace::hits_of(const PhysicsLink* link) const
 
 void PhysicsSpace::begin_tick() {
     ticking = true;
-    std::vector<std::pair<uint64_t, int>> queued;
+    std::vector<std::tuple<uint64_t, int, int>> queued;
     queued.swap(reshapes);
-    for (const auto& [id, collider] : queued) {
+    for (const auto& [id, group, collider] : queued) {
         PhysicsLink** link = links_by_id.getptr(id);
         if (link && (*link)->body != INVALID_ID) {
-            apply_reshape(*link, collider);
+            apply_reshape(*link, group, collider);
         }
     }
 }
@@ -134,44 +137,95 @@ void PhysicsSpace::step() {
     ticking = false;
 }
 
-void PhysicsSpace::reshape(PhysicsLink* link, int collider) {
+void PhysicsSpace::reshape(PhysicsLink* link, int group, int collider) {
     if (loading || link->body == INVALID_ID) {
         return;
     }
     if (ticking) {
-        apply_reshape(link, collider);
+        apply_reshape(link, group, collider);
         return;
     }
 
-    std::pair<uint64_t, int> request(link->link_id, collider);
+    std::tuple<uint64_t, int, int> request(link->link_id, group, collider);
     if (std::find(reshapes.begin(), reshapes.end(), request) == reshapes.end()) {
         reshapes.push_back(request);
     }
 }
 
-void PhysicsSpace::apply_reshape(PhysicsLink* link, int collider) {
-    remove_shapes(link->body, collider);
-    add_shapes(link, collider);
+ShapeGroupId PhysicsSpace::group_of(const PhysicsLink* link, int group) const {
+    for (ShapeGroupId id : physics->BodyGroups(link->body)) {
+        if (group_index(id) == group) {
+            return id;
+        }
+    }
+    return INVALID_ID;
 }
 
-void PhysicsSpace::add_shapes(PhysicsLink* link, int collider) {
-    std::vector<ColliderShape> shapes;
-    link->describe_shapes(shapes);
-    for (const ColliderShape& shape : shapes) {
+void PhysicsSpace::apply_reshape(PhysicsLink* link, int group, int collider) {
+    std::vector<ColliderGroup> described;
+    link->describe_groups(described);
+
+    if (group == ALL_GROUPS) {
+        GekkoPhysics::GroupList existing = physics->BodyGroups(link->body);
+        std::vector<ShapeGroupId> removed(existing.begin(), existing.end());
+        for (ShapeGroupId id : removed) {
+            remove_group(id);
+        }
+        for (const ColliderGroup& wanted : described) {
+            add_group(link, wanted);
+        }
+        return;
+    }
+
+    ShapeGroupId id = group_of(link, group);
+    auto wanted = std::find_if(described.begin(), described.end(), [&](const ColliderGroup& entry) {
+        return entry.index == group;
+    });
+    if (wanted == described.end()) {
+        if (id != INVALID_ID) {
+            remove_group(id);
+        }
+    } else if (id == INVALID_ID) {
+        add_group(link, *wanted);
+    } else {
+        remove_shapes(id, collider);
+        add_shapes(id, *wanted, collider);
+    }
+}
+
+void PhysicsSpace::add_group(PhysicsLink* link, const ColliderGroup& group) {
+    ShapeGroupId id = physics->AddShapeGroup(link->body, group.def);
+    if (id != INVALID_ID) {
+        groups[id] = group.index;
+        add_shapes(id, group, ALL_COLLIDERS);
+    }
+}
+
+void PhysicsSpace::remove_group(ShapeGroupId group) {
+    for (ShapeId shape : physics->GroupShapes(group)) {
+        colliders.erase(shape);
+    }
+    groups.erase(group);
+    physics->RemoveShapeGroup(group);
+}
+
+void PhysicsSpace::add_shapes(ShapeGroupId group, const ColliderGroup& described, int collider) {
+    BodyId body = physics->GetShapeGroup(group).body;
+    for (const ColliderShape& shape : described.shapes) {
         if (collider != ALL_COLLIDERS && shape.collider != collider) {
             continue;
         }
-        ShapeId id = physics->AddShape(link->body, shape.def);
+        ShapeId id = physics->AddGroupShape(group, shape.def);
         if (id != INVALID_ID) {
             colliders[id] = shape.collider;
-            wake_overlapping(link->body, shape.def);
+            wake_overlapping(body, shape.def);
         }
     }
 }
 
-void PhysicsSpace::remove_shapes(BodyId body, int collider) {
+void PhysicsSpace::remove_shapes(ShapeGroupId group, int collider) {
     std::vector<ShapeId> removed;
-    for (ShapeId shape : physics->BodyShapes(body)) {
+    for (ShapeId shape : physics->GroupShapes(group)) {
         if (collider == ALL_COLLIDERS || collider_of(shape) == collider) {
             removed.push_back(shape);
         }
@@ -195,6 +249,11 @@ void PhysicsSpace::wake_overlapping(BodyId body, const ShapeDef& shape) {
             physics->WakeBody(touched);
         }
     }
+}
+
+int PhysicsSpace::group_index(ShapeGroupId group) const {
+    auto found = groups.find(group);
+    return found == groups.end() ? ALL_GROUPS : found->second;
 }
 
 int PhysicsSpace::collider_of(ShapeId shape) const {
@@ -311,8 +370,11 @@ PackedByteArray PhysicsSpace::save() const {
     }
 
     each_body([&](BodyId body) {
-        for (ShapeId shape : physics->BodyShapes(body)) {
-            writer.write_u8(uint8_t(collider_of(shape)));
+        for (ShapeGroupId group : physics->BodyGroups(body)) {
+            writer.write_u8(uint8_t(group_index(group)));
+            for (ShapeId shape : physics->GroupShapes(group)) {
+                writer.write_u8(uint8_t(collider_of(shape)));
+            }
         }
     });
 
@@ -352,10 +414,14 @@ void PhysicsSpace::load(const PackedByteArray& data) {
         moves[body] = result;
     }
 
+    groups.clear();
     colliders.clear();
     each_body([&](BodyId body) {
-        for (ShapeId shape : physics->BodyShapes(body)) {
-            colliders[shape] = reader.read_u8();
+        for (ShapeGroupId group : physics->BodyGroups(body)) {
+            groups[group] = reader.read_u8();
+            for (ShapeId shape : physics->GroupShapes(group)) {
+                colliders[shape] = reader.read_u8();
+            }
         }
     });
 }
@@ -390,7 +456,12 @@ void PhysicsSpace::create_body(PhysicsLink* link) {
     def.user_data = link->link_id;
     BodyId body = physics->CreateBody(def);
     bind(link, body);
-    add_shapes(link, ALL_COLLIDERS);
+
+    std::vector<ColliderGroup> described;
+    link->describe_groups(described);
+    for (const ColliderGroup& group : described) {
+        add_group(link, group);
+    }
 
     link->shown = def.position;
     link->follow(def.position);

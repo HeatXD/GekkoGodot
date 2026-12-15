@@ -6,20 +6,30 @@
 #include <godot_cpp/templates/hash_map.hpp>
 #include <map>
 #include <memory>
+#include <tuple>
 #include <vector>
 
 namespace godot {
 
 using GekkoPhysics::BodyId;
 using GekkoPhysics::INVALID_ID;
+using GekkoPhysics::ShapeGroupId;
 using GekkoPhysics::ShapeId;
 
+const int ALL_GROUPS = -1;
 const int ALL_COLLIDERS = -1;
+const int MAX_GROUPS = 256;
 const int MAX_COLLIDERS = 256;
 
 struct ColliderShape {
     uint8_t collider = 0;
     GekkoPhysics::ShapeDef def;
+};
+
+struct ColliderGroup {
+    uint8_t index = 0;
+    GekkoPhysics::ShapeGroupDef def;
+    std::vector<ColliderShape> shapes;
 };
 
 class PhysicsLink {
@@ -28,7 +38,7 @@ class PhysicsLink {
 
     virtual Node* link_node() = 0;
     virtual GekkoPhysics::BodyDef describe_body() = 0;
-    virtual void describe_shapes(std::vector<ColliderShape>& shapes) = 0;
+    virtual void describe_groups(std::vector<ColliderGroup>& groups) = 0;
     virtual void follow(const Vec3& position) = 0;
     virtual void touched(PhysicsLink* other, bool began);
 
@@ -56,7 +66,8 @@ class PhysicsSpace {
 
     void begin_tick();
     void step();
-    void reshape(PhysicsLink* link, int collider);
+    void reshape(PhysicsLink* link, int group, int collider);
+    ShapeGroupId group_of(const PhysicsLink* link, int group) const;
     void show(PhysicsLink* link);
     void show_all();
 
@@ -68,10 +79,13 @@ class PhysicsSpace {
   private:
     void create_body(PhysicsLink* link);
     void bind(PhysicsLink* link, BodyId body);
-    void add_shapes(PhysicsLink* link, int collider);
-    void remove_shapes(BodyId body, int collider);
-    void apply_reshape(PhysicsLink* link, int collider);
+    void add_group(PhysicsLink* link, const ColliderGroup& group);
+    void remove_group(ShapeGroupId group);
+    void add_shapes(ShapeGroupId group, const ColliderGroup& described, int collider);
+    void remove_shapes(ShapeGroupId group, int collider);
+    void apply_reshape(PhysicsLink* link, int group, int collider);
     void wake_overlapping(BodyId body, const GekkoPhysics::ShapeDef& shape);
+    int group_index(ShapeGroupId group) const;
     int collider_of(ShapeId shape) const;
     template <typename Visit> void each_body(Visit visit) const;
     void dispatch(const std::vector<GekkoPhysics::ContactEvent>& events,
@@ -83,8 +97,9 @@ class PhysicsSpace {
     std::vector<PhysicsLink*> links_by_body;
     std::map<BodyId, GekkoPhysics::MoveResult> moves;
     std::map<BodyId, std::vector<GekkoPhysics::MoveHit>> hits;
+    std::map<ShapeGroupId, uint8_t> groups;
     std::map<ShapeId, uint8_t> colliders;
-    std::vector<std::pair<uint64_t, int>> reshapes;
+    std::vector<std::tuple<uint64_t, int, int>> reshapes;
     bool loading = false;
     bool ticking = false;
 };

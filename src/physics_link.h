@@ -43,7 +43,7 @@ class ColliderLink {
 class BodyLink : public PhysicsLink {
   public:
     GekkoPhysics::BodyDef describe_body() override;
-    void describe_shapes(std::vector<ColliderShape>& shapes) override;
+    void describe_groups(std::vector<ColliderGroup>& groups) override;
     void reshape(Node* collider);
     void reshape_all();
 
@@ -80,7 +80,9 @@ class BodyLink : public PhysicsLink {
 
   private:
     void apply_filter();
-    int collider_index(Node* collider);
+    const GekkoPhysics::ShapeGroup* bound_group(int group) const;
+    static bool describe_colliders(Node* parent, std::vector<ColliderShape>& shapes);
+    static int collider_index(Node* parent, Node* collider);
 };
 
 PhysicsLink* as_physics_link(Node* node);
