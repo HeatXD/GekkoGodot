@@ -56,7 +56,9 @@ void PhysicsSpace::detach(PhysicsLink* link) {
         return;
     }
 
-    remove_shapes(body, ALL_COLLIDERS);
+    for (ShapeId shape : physics->BodyShapes(body)) {
+        colliders.erase(shape);
+    }
     physics->DestroyBody(body);
     moves.erase(body);
     hits.erase(body);
