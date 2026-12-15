@@ -2,6 +2,8 @@
 
 #include "gekko_physics_world.h"
 
+#include <godot_cpp/classes/engine.hpp>
+#include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
 using namespace godot;
@@ -465,8 +467,21 @@ bool GekkoCollider3D::describe(ShapeDef& described) const {
 }
 
 void GekkoCollider3D::shape_changed() {
+    update_gizmos();
+    update_debug_mesh();
     update_configuration_warnings();
     collider_changed(this);
+}
+
+void GekkoCollider3D::update_debug_mesh() {
+    if (!debug_mesh) {
+        return;
+    }
+
+    debug_mesh->set_visible(shape.is_valid() && !disabled);
+    if (shape.is_valid()) {
+        debug_mesh->set_mesh(shape->debug_shape()->get_debug_mesh());
+    }
 }
 
 PackedStringArray GekkoCollider3D::_get_configuration_warnings() const {
@@ -488,6 +503,12 @@ void GekkoCollider3D::_notification(int what) {
         collider_unparented();
     } else if (what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED) {
         collider_changed(this);
+    } else if (what == NOTIFICATION_ENTER_TREE && !debug_mesh &&
+               !Engine::get_singleton()->is_editor_hint() &&
+               get_tree()->is_debugging_collisions_hint()) {
+        debug_mesh = memnew(MeshInstance3D);
+        add_child(debug_mesh, false, INTERNAL_MODE_FRONT);
+        update_debug_mesh();
     }
 }
 

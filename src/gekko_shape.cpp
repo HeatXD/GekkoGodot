@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <godot_cpp/classes/box_shape3d.hpp>
+#include <godot_cpp/classes/capsule_shape3d.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
+#include <godot_cpp/classes/sphere_shape3d.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <numbers>
@@ -142,6 +145,10 @@ void GekkoCapsuleShape2D::_bind_methods() {
         "get_height");
 }
 
+Ref<Shape3D> GekkoShape3D::debug_shape() const {
+    return Ref<Shape3D>();
+}
+
 void GekkoShape3D::_bind_methods() {}
 
 void GekkoSphereShape3D::set_radius(double value) {
@@ -155,6 +162,13 @@ double GekkoSphereShape3D::get_radius() const {
 
 ShapeDef GekkoSphereShape3D::shape_def() const {
     return ShapeDef::Sphere(authored_unit(radius));
+}
+
+Ref<Shape3D> GekkoSphereShape3D::debug_shape() const {
+    Ref<SphereShape3D> debug;
+    debug.instantiate();
+    debug->set_radius(radius);
+    return debug;
 }
 
 void GekkoSphereShape3D::_bind_methods() {
@@ -177,6 +191,13 @@ Vector3 GekkoBoxShape3D::get_size() const {
 
 ShapeDef GekkoBoxShape3D::shape_def() const {
     return ShapeDef::Box(authored_vec3(size / 2.0));
+}
+
+Ref<Shape3D> GekkoBoxShape3D::debug_shape() const {
+    Ref<BoxShape3D> debug;
+    debug.instantiate();
+    debug->set_size(size);
+    return debug;
 }
 
 void GekkoBoxShape3D::_bind_methods() {
@@ -207,6 +228,14 @@ double GekkoCapsuleShape3D::get_height() const {
 
 ShapeDef GekkoCapsuleShape3D::shape_def() const {
     return ShapeDef::Capsule(authored_unit(radius), authored_unit(std::max(height, radius * 2.0)));
+}
+
+Ref<Shape3D> GekkoCapsuleShape3D::debug_shape() const {
+    Ref<CapsuleShape3D> debug;
+    debug.instantiate();
+    debug->set_radius(radius);
+    debug->set_height(std::max(height, radius * 2.0));
+    return debug;
 }
 
 void GekkoCapsuleShape3D::_bind_methods() {

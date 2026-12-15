@@ -4,6 +4,7 @@
 
 #include <godot_cpp/classes/canvas_item.hpp>
 #include <godot_cpp/classes/resource.hpp>
+#include <godot_cpp/classes/shape3d.hpp>
 
 namespace godot {
 
@@ -86,6 +87,9 @@ class GekkoCapsuleShape2D : public GekkoShape2D {
 class GekkoShape3D : public GekkoShape {
     GDCLASS(GekkoShape3D, GekkoShape)
 
+  public:
+    virtual Ref<Shape3D> debug_shape() const;
+
   protected:
     static void _bind_methods();
 };
@@ -98,6 +102,7 @@ class GekkoSphereShape3D : public GekkoShape3D {
     double get_radius() const;
 
     GekkoPhysics::ShapeDef shape_def() const override;
+    Ref<Shape3D> debug_shape() const override;
 
   protected:
     static void _bind_methods();
@@ -114,6 +119,7 @@ class GekkoBoxShape3D : public GekkoShape3D {
     Vector3 get_size() const;
 
     GekkoPhysics::ShapeDef shape_def() const override;
+    Ref<Shape3D> debug_shape() const override;
 
   protected:
     static void _bind_methods();
@@ -132,6 +138,7 @@ class GekkoCapsuleShape3D : public GekkoShape3D {
     double get_height() const;
 
     GekkoPhysics::ShapeDef shape_def() const override;
+    Ref<Shape3D> debug_shape() const override;
 
   protected:
     static void _bind_methods();

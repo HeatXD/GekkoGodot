@@ -3,6 +3,7 @@
 #include "gekko_shape.h"
 #include "physics_link.h"
 
+#include <godot_cpp/classes/mesh_instance3d.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 
 namespace godot {
@@ -131,9 +132,11 @@ class GekkoCollider3D : public Node3D, public ColliderLink {
 
   private:
     void shape_changed();
+    void update_debug_mesh();
 
     Ref<GekkoShape3D> shape;
     bool disabled = false;
+    MeshInstance3D* debug_mesh = nullptr;
 };
 
 } // namespace godot

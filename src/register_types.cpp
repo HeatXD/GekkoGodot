@@ -4,6 +4,7 @@
 #include "gekko_animation_player.h"
 #include "gekko_body_2d.h"
 #include "gekko_body_3d.h"
+#include "gekko_editor_plugin.h"
 #include "gekko_fx.h"
 #include "gekko_input.h"
 #include "gekko_input_schema.h"
@@ -22,6 +23,7 @@
 #include "gekko_transport.h"
 
 #include <gdextension_interface.h>
+#include <godot_cpp/classes/editor_plugin_registration.hpp>
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/godot.hpp>
 
@@ -30,6 +32,12 @@ using namespace godot;
 static Gekko* gekko = nullptr;
 
 void initialize_gekkonet_module(ModuleInitializationLevel level) {
+    if (level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
+        GDREGISTER_INTERNAL_CLASS(GekkoColliderGizmo3D);
+        GDREGISTER_INTERNAL_CLASS(GekkoEditorPlugin);
+        EditorPlugins::add_by_type<GekkoEditorPlugin>();
+        return;
+    }
     if (level != MODULE_INITIALIZATION_LEVEL_SCENE) {
         return;
     }
@@ -77,6 +85,10 @@ void initialize_gekkonet_module(ModuleInitializationLevel level) {
 }
 
 void uninitialize_gekkonet_module(ModuleInitializationLevel level) {
+    if (level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
+        EditorPlugins::remove_by_type<GekkoEditorPlugin>();
+        return;
+    }
     if (level != MODULE_INITIALIZATION_LEVEL_SCENE) {
         return;
     }
