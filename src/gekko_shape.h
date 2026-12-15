@@ -7,6 +7,8 @@
 
 namespace godot {
 
+Color collision_color(bool disabled);
+
 class GekkoShape : public Resource {
     GDCLASS(GekkoShape, Resource)
 

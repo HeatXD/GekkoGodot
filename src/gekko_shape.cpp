@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
 #include <numbers>
@@ -10,6 +11,17 @@ using namespace godot;
 using GekkoPhysics::ShapeDef;
 
 static const int ARC_POINTS = 12;
+
+Color godot::collision_color(bool disabled) {
+    Color color = ProjectSettings::get_singleton()->get_setting(
+        "debug/shapes/collision/shape_color", Color(0.0, 0.6, 0.7, 0.42));
+    if (!disabled) {
+        return color;
+    }
+
+    float value = color.get_v();
+    return Color(value, value, value, color.a * 0.5f);
+}
 
 static Unit larger(Unit a, Unit b) {
     return a > b ? a : b;

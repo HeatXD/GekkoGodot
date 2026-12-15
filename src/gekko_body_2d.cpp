@@ -11,7 +11,6 @@ using GekkoPhysics::BodyType;
 using GekkoPhysics::Mat3;
 using GekkoPhysics::ShapeDef;
 
-static const Color COLLIDER_COLOR = Color(0.0, 0.6, 0.7, 0.42);
 static const char* AREA_HIDDEN[] = {
     "manual", "mass", "gravity_scale", "damping", "can_sleep", "friction", "bounce"};
 static const char* CHARACTER_HIDDEN[] = {"type", "manual", "mass", "gravity_scale", "damping"};
@@ -490,7 +489,7 @@ void GekkoCollider2D::_notification(int what) {
         bool visible = Engine::get_singleton()->is_editor_hint() ||
                        (is_inside_tree() && get_tree()->is_debugging_collisions_hint());
         if (visible) {
-            shape->draw(this, COLLIDER_COLOR);
+            shape->draw(this, collision_color(disabled));
         }
     }
 }
