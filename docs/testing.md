@@ -50,7 +50,7 @@ The spectator test needs a third terminal with `-- --spectator`.
 | `tests/smoke/online_*` | Online play, lag up to 300 ms ping, runahead, local players online, kicks, online desyncs, keeping to the tick rate. |
 | `tests/smoke/spectator_test.gd` | Spectators joining and pausing. |
 | `tests/smoke/*_check.gd` | Unsaved variable and sleeping object warnings, and the match log finding a desync. |
-| `tests/example_match.gd` | Both examples, local and online, at full player count. |
+| `tests/example_match.gd` | Every example, local and online, at full player count. |
 
 ## Adding a test
 

@@ -1,0 +1,5 @@
+[gd_resource type="GekkoInputSchema" format=3]
+
+[resource]
+buttons = Array[StringName]([&"up"])
+axes = Array[Dictionary]([{"name": &"move_x", "negative": &"left", "positive": &"right"}])

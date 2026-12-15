@@ -112,6 +112,9 @@ check "3d local 8 players" single "$root/examples/3d" -s "$match" -- local 8 900
 check "3d online 8 players" online "$root/examples/3d" "$match" "host 8 900" \
     "join 8 900" "join 8 900" "join 8 900" "join 8 900" "join 8 900" "join 8 900" "join 8 900"
 
+check "physics local 2 players" single "$root/examples/physics" -s "$match" -- local 2 900
+check "physics online 2 players" online "$root/examples/physics" "$match" "host 2 900" "join 2 900"
+
 rm -rf "$logs"
 echo "$failures failed"
 [ "$failures" -eq 0 ]
