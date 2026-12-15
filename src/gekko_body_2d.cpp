@@ -171,16 +171,6 @@ Mat3 GekkoBody2D::authored_rotation() const {
     return Mat3::RotateZ(authored_degrees(get_rotation_degrees()));
 }
 
-void GekkoBody2D::authored_shapes(std::vector<ShapeDef>& shapes) const {
-    for (int i = 0; i < get_child_count(); i++) {
-        ShapeDef shape;
-        GekkoCollider2D* collider = Object::cast_to<GekkoCollider2D>(get_child(i));
-        if (collider && collider->describe(shape)) {
-            shapes.push_back(shape);
-        }
-    }
-}
-
 PackedStringArray GekkoBody2D::_get_configuration_warnings() const {
     PackedStringArray warnings;
     if (!find_world()) {
@@ -431,6 +421,10 @@ void GekkoArea2D::_bind_methods() {
     ADD_SIGNAL(MethodInfo("body_exited", PropertyInfo(Variant::OBJECT, "body")));
 }
 
+GekkoCollider2D::GekkoCollider2D() {
+    set_notify_local_transform(true);
+}
+
 void GekkoCollider2D::set_shape(const Ref<GekkoShape2D>& value) {
     Callable changed = callable_mp(this, &GekkoCollider2D::shape_changed);
     if (shape.is_valid() && shape->is_connected("changed", changed)) {
@@ -447,8 +441,17 @@ Ref<GekkoShape2D> GekkoCollider2D::get_shape() const {
     return shape;
 }
 
+void GekkoCollider2D::set_disabled(bool value) {
+    disabled = value;
+    shape_changed();
+}
+
+bool GekkoCollider2D::is_disabled() const {
+    return disabled;
+}
+
 bool GekkoCollider2D::describe(ShapeDef& described) const {
-    if (shape.is_null()) {
+    if (shape.is_null() || disabled) {
         return false;
     }
 
@@ -461,6 +464,7 @@ bool GekkoCollider2D::describe(ShapeDef& described) const {
 void GekkoCollider2D::shape_changed() {
     queue_redraw();
     update_configuration_warnings();
+    collider_changed(this);
 }
 
 PackedStringArray GekkoCollider2D::_get_configuration_warnings() const {
@@ -477,6 +481,11 @@ PackedStringArray GekkoCollider2D::_get_configuration_warnings() const {
 void GekkoCollider2D::_notification(int what) {
     if (what == NOTIFICATION_PARENTED) {
         update_configuration_warnings();
+        collider_parented(this);
+    } else if (what == NOTIFICATION_UNPARENTED) {
+        collider_unparented();
+    } else if (what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED) {
+        collider_changed(this);
     } else if (what == NOTIFICATION_DRAW && shape.is_valid()) {
         bool visible = Engine::get_singleton()->is_editor_hint() ||
                        (is_inside_tree() && get_tree()->is_debugging_collisions_hint());
@@ -489,9 +498,12 @@ void GekkoCollider2D::_notification(int what) {
 void GekkoCollider2D::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_shape", "shape"), &GekkoCollider2D::set_shape);
     ClassDB::bind_method(D_METHOD("get_shape"), &GekkoCollider2D::get_shape);
+    ClassDB::bind_method(D_METHOD("set_disabled", "disabled"), &GekkoCollider2D::set_disabled);
+    ClassDB::bind_method(D_METHOD("is_disabled"), &GekkoCollider2D::is_disabled);
 
     ADD_PROPERTY(
         PropertyInfo(Variant::OBJECT, "shape", PROPERTY_HINT_RESOURCE_TYPE, "GekkoShape2D"),
         "set_shape",
         "get_shape");
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "disabled"), "set_disabled", "is_disabled");
 }

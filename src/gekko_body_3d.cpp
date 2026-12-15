@@ -174,16 +174,6 @@ Mat3 GekkoBody3D::authored_rotation() const {
     return authored_basis(get_rotation_degrees());
 }
 
-void GekkoBody3D::authored_shapes(std::vector<ShapeDef>& shapes) const {
-    for (int i = 0; i < get_child_count(); i++) {
-        ShapeDef shape;
-        GekkoCollider3D* collider = Object::cast_to<GekkoCollider3D>(get_child(i));
-        if (collider && collider->describe(shape)) {
-            shapes.push_back(shape);
-        }
-    }
-}
-
 PackedStringArray GekkoBody3D::_get_configuration_warnings() const {
     PackedStringArray warnings;
     if (!find_world()) {
@@ -434,17 +424,37 @@ void GekkoArea3D::_bind_methods() {
     ADD_SIGNAL(MethodInfo("body_exited", PropertyInfo(Variant::OBJECT, "body")));
 }
 
+GekkoCollider3D::GekkoCollider3D() {
+    set_notify_local_transform(true);
+}
+
 void GekkoCollider3D::set_shape(const Ref<GekkoShape3D>& value) {
+    Callable changed = callable_mp(this, &GekkoCollider3D::shape_changed);
+    if (shape.is_valid() && shape->is_connected("changed", changed)) {
+        shape->disconnect("changed", changed);
+    }
     shape = value;
-    update_configuration_warnings();
+    if (shape.is_valid()) {
+        shape->connect("changed", changed);
+    }
+    shape_changed();
 }
 
 Ref<GekkoShape3D> GekkoCollider3D::get_shape() const {
     return shape;
 }
 
+void GekkoCollider3D::set_disabled(bool value) {
+    disabled = value;
+    shape_changed();
+}
+
+bool GekkoCollider3D::is_disabled() const {
+    return disabled;
+}
+
 bool GekkoCollider3D::describe(ShapeDef& described) const {
-    if (shape.is_null()) {
+    if (shape.is_null() || disabled) {
         return false;
     }
 
@@ -452,6 +462,11 @@ bool GekkoCollider3D::describe(ShapeDef& described) const {
     described.center = authored_vec3(get_position());
     described.rotation = authored_basis(get_rotation_degrees());
     return true;
+}
+
+void GekkoCollider3D::shape_changed() {
+    update_configuration_warnings();
+    collider_changed(this);
 }
 
 PackedStringArray GekkoCollider3D::_get_configuration_warnings() const {
@@ -468,15 +483,23 @@ PackedStringArray GekkoCollider3D::_get_configuration_warnings() const {
 void GekkoCollider3D::_notification(int what) {
     if (what == NOTIFICATION_PARENTED) {
         update_configuration_warnings();
+        collider_parented(this);
+    } else if (what == NOTIFICATION_UNPARENTED) {
+        collider_unparented();
+    } else if (what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED) {
+        collider_changed(this);
     }
 }
 
 void GekkoCollider3D::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_shape", "shape"), &GekkoCollider3D::set_shape);
     ClassDB::bind_method(D_METHOD("get_shape"), &GekkoCollider3D::get_shape);
+    ClassDB::bind_method(D_METHOD("set_disabled", "disabled"), &GekkoCollider3D::set_disabled);
+    ClassDB::bind_method(D_METHOD("is_disabled"), &GekkoCollider3D::is_disabled);
 
     ADD_PROPERTY(
         PropertyInfo(Variant::OBJECT, "shape", PROPERTY_HINT_RESOURCE_TYPE, "GekkoShape3D"),
         "set_shape",
         "get_shape");
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "disabled"), "set_disabled", "is_disabled");
 }

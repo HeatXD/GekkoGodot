@@ -56,7 +56,6 @@ class GekkoBody2D : public Node2D, public BodyLink {
 
     Vec3 authored_position() const override;
     GekkoPhysics::Mat3 authored_rotation() const override;
-    void authored_shapes(std::vector<GekkoPhysics::ShapeDef>& shapes) const override;
 
     Vector2 offset_to_world() const;
 };
@@ -112,14 +111,18 @@ class GekkoArea2D : public GekkoBody2D {
     bool is_trigger() const override;
 };
 
-class GekkoCollider2D : public Node2D {
+class GekkoCollider2D : public Node2D, public ColliderLink {
     GDCLASS(GekkoCollider2D, Node2D)
 
   public:
+    GekkoCollider2D();
+
     void set_shape(const Ref<GekkoShape2D>& value);
     Ref<GekkoShape2D> get_shape() const;
+    void set_disabled(bool value);
+    bool is_disabled() const;
 
-    bool describe(GekkoPhysics::ShapeDef& shape) const;
+    bool describe(GekkoPhysics::ShapeDef& shape) const override;
     PackedStringArray _get_configuration_warnings() const override;
 
   protected:
@@ -130,6 +133,7 @@ class GekkoCollider2D : public Node2D {
     void shape_changed();
 
     Ref<GekkoShape2D> shape;
+    bool disabled = false;
 };
 
 } // namespace godot

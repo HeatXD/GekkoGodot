@@ -12,6 +12,10 @@ using namespace godot;
 using namespace GekkoPhysics;
 
 PhysicsLink* godot::as_physics_link(Node* node) {
+    return as_body_link(node);
+}
+
+BodyLink* godot::as_body_link(Node* node) {
     if (GekkoBody2D* body = Object::cast_to<GekkoBody2D>(node)) {
         return body;
     }
@@ -19,6 +23,44 @@ PhysicsLink* godot::as_physics_link(Node* node) {
         return body;
     }
     return nullptr;
+}
+
+ColliderLink* godot::as_collider_link(Node* node) {
+    if (GekkoCollider2D* collider = Object::cast_to<GekkoCollider2D>(node)) {
+        return collider;
+    }
+    if (GekkoCollider3D* collider = Object::cast_to<GekkoCollider3D>(node)) {
+        return collider;
+    }
+    return nullptr;
+}
+
+void ColliderLink::collider_changed(Node* collider) {
+    if (BodyLink* body = as_body_link(collider->get_parent())) {
+        body->reshape(collider);
+    }
+}
+
+void ColliderLink::collider_parented(Node* collider) {
+    Node* parent = collider->get_parent();
+    owner = parent ? parent->get_instance_id() : ObjectID();
+    if (BodyLink* body = as_body_link(parent)) {
+        body->reshape_all();
+    }
+}
+
+bool ColliderLink::is_leaving() const {
+    return leaving;
+}
+
+void ColliderLink::collider_unparented() {
+    Node* parent = Object::cast_to<Node>(ObjectDB::get_instance(owner));
+    owner = ObjectID();
+    if (BodyLink* body = as_body_link(parent)) {
+        leaving = true;
+        body->reshape_all();
+        leaving = false;
+    }
 }
 
 BodyType BodyLink::body_type() const {
@@ -43,14 +85,51 @@ BodyDef BodyLink::describe_body() {
     };
 }
 
-void BodyLink::describe_shapes(std::vector<ShapeDef>& shapes) {
-    authored_shapes(shapes);
-    for (ShapeDef& shape : shapes) {
-        shape.layer = settings.layer;
-        shape.mask = settings.mask;
-        shape.is_trigger = is_trigger();
-        shape.friction = authored_unit(settings.friction);
-        shape.restitution = authored_unit(settings.bounce);
+void BodyLink::describe_shapes(std::vector<ColliderShape>& shapes) {
+    Node* node = link_node();
+    int index = 0;
+    for (int i = 0; i < node->get_child_count() && index < MAX_COLLIDERS; i++) {
+        ColliderLink* collider = as_collider_link(node->get_child(i));
+        if (!collider || collider->is_leaving()) {
+            continue;
+        }
+
+        ColliderShape shape{.collider = uint8_t(index++)};
+        if (collider->describe(shape.def)) {
+            shape.def.layer = settings.layer;
+            shape.def.mask = settings.mask;
+            shape.def.is_trigger = is_trigger();
+            shape.def.friction = authored_unit(settings.friction);
+            shape.def.restitution = authored_unit(settings.bounce);
+            shapes.push_back(shape);
+        }
+    }
+}
+
+int BodyLink::collider_index(Node* collider) {
+    Node* node = link_node();
+    int index = 0;
+    for (int i = 0; i < node->get_child_count() && index < MAX_COLLIDERS; i++) {
+        Node* child = node->get_child(i);
+        if (child == collider) {
+            return index;
+        }
+        ColliderLink* sibling = as_collider_link(child);
+        index += sibling && !sibling->is_leaving();
+    }
+    return ALL_COLLIDERS;
+}
+
+void BodyLink::reshape(Node* collider) {
+    int index = collider_index(collider);
+    if (space && index != ALL_COLLIDERS) {
+        space->reshape(this, index);
+    }
+}
+
+void BodyLink::reshape_all() {
+    if (space) {
+        space->reshape(this, ALL_COLLIDERS);
     }
 }
 

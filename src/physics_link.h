@@ -23,10 +23,29 @@ struct BodySettings {
     std::optional<Vec3> position;
 };
 
+class ColliderLink {
+  public:
+    virtual ~ColliderLink() = default;
+
+    virtual bool describe(GekkoPhysics::ShapeDef& shape) const = 0;
+    bool is_leaving() const;
+
+  protected:
+    void collider_changed(Node* collider);
+    void collider_parented(Node* collider);
+    void collider_unparented();
+
+  private:
+    ObjectID owner;
+    bool leaving = false;
+};
+
 class BodyLink : public PhysicsLink {
   public:
     GekkoPhysics::BodyDef describe_body() override;
-    void describe_shapes(std::vector<GekkoPhysics::ShapeDef>& shapes) override;
+    void describe_shapes(std::vector<ColliderShape>& shapes) override;
+    void reshape(Node* collider);
+    void reshape_all();
 
     BodySettings settings;
 
@@ -35,7 +54,6 @@ class BodyLink : public PhysicsLink {
     virtual bool is_trigger() const;
     virtual Vec3 authored_position() const = 0;
     virtual GekkoPhysics::Mat3 authored_rotation() const = 0;
-    virtual void authored_shapes(std::vector<GekkoPhysics::ShapeDef>& shapes) const = 0;
 
     void enter_world(bool want_2d);
     void exit_world();
@@ -62,8 +80,11 @@ class BodyLink : public PhysicsLink {
 
   private:
     void apply_filter();
+    int collider_index(Node* collider);
 };
 
 PhysicsLink* as_physics_link(Node* node);
+BodyLink* as_body_link(Node* node);
+ColliderLink* as_collider_link(Node* node);
 
 } // namespace godot

@@ -13,6 +13,7 @@ using GekkoPhysics::ContactEvent;
 using GekkoPhysics::MoveDef;
 using GekkoPhysics::MoveHit;
 using GekkoPhysics::MoveResult;
+using GekkoPhysics::QueryFilter;
 using GekkoPhysics::ShapeDef;
 using GekkoPhysics::World;
 using GekkoPhysics::WorldDef;
@@ -55,6 +56,7 @@ void PhysicsSpace::detach(PhysicsLink* link) {
         return;
     }
 
+    remove_shapes(body, ALL_COLLIDERS);
     physics->DestroyBody(body);
     moves.erase(body);
     hits.erase(body);
@@ -98,6 +100,18 @@ const std::vector<MoveHit>& PhysicsSpace::hits_of(const PhysicsLink* link) const
     return found == hits.end() ? none : found->second;
 }
 
+void PhysicsSpace::begin_tick() {
+    ticking = true;
+    std::vector<std::pair<uint64_t, int>> queued;
+    queued.swap(reshapes);
+    for (const auto& [id, collider] : queued) {
+        PhysicsLink** link = links_by_id.getptr(id);
+        if (link && (*link)->body != INVALID_ID) {
+            apply_reshape(*link, collider);
+        }
+    }
+}
+
 void PhysicsSpace::step() {
     physics->Step();
     hits.clear();
@@ -115,6 +129,85 @@ void PhysicsSpace::step() {
 
     dispatch(began, ended, true);
     dispatch(ended, began, false);
+    ticking = false;
+}
+
+void PhysicsSpace::reshape(PhysicsLink* link, int collider) {
+    if (loading || link->body == INVALID_ID) {
+        return;
+    }
+    if (ticking) {
+        apply_reshape(link, collider);
+        return;
+    }
+
+    std::pair<uint64_t, int> request(link->link_id, collider);
+    if (std::find(reshapes.begin(), reshapes.end(), request) == reshapes.end()) {
+        reshapes.push_back(request);
+    }
+}
+
+void PhysicsSpace::apply_reshape(PhysicsLink* link, int collider) {
+    remove_shapes(link->body, collider);
+    add_shapes(link, collider);
+}
+
+void PhysicsSpace::add_shapes(PhysicsLink* link, int collider) {
+    std::vector<ColliderShape> shapes;
+    link->describe_shapes(shapes);
+    for (const ColliderShape& shape : shapes) {
+        if (collider != ALL_COLLIDERS && shape.collider != collider) {
+            continue;
+        }
+        ShapeId id = physics->AddShape(link->body, shape.def);
+        if (id != INVALID_ID) {
+            colliders[id] = shape.collider;
+            wake_overlapping(link->body, shape.def);
+        }
+    }
+}
+
+void PhysicsSpace::remove_shapes(BodyId body, int collider) {
+    std::vector<ShapeId> removed;
+    for (ShapeId shape : physics->BodyShapes(body)) {
+        if (collider == ALL_COLLIDERS || collider_of(shape) == collider) {
+            removed.push_back(shape);
+        }
+    }
+    for (ShapeId shape : removed) {
+        physics->RemoveShape(shape);
+        colliders.erase(shape);
+    }
+}
+
+void PhysicsSpace::wake_overlapping(BodyId body, const ShapeDef& shape) {
+    const GekkoPhysics::Body& owner = physics->GetBody(body);
+    QueryFilter filter;
+    filter.exclude_body = body;
+    std::span<const ShapeId> found =
+        physics->OverlapShape(shape, owner.position, owner.rotation, filter);
+    std::vector<ShapeId> overlapping(found.begin(), found.end());
+    for (ShapeId other : overlapping) {
+        BodyId touched = physics->GetShape(other).body;
+        if (physics->GetBody(touched).IsDynamic()) {
+            physics->WakeBody(touched);
+        }
+    }
+}
+
+int PhysicsSpace::collider_of(ShapeId shape) const {
+    auto found = colliders.find(shape);
+    return found == colliders.end() ? ALL_COLLIDERS : found->second;
+}
+
+template <typename Visit> void PhysicsSpace::each_body(Visit visit) const {
+    uint32_t count = physics->BodyCount();
+    for (BodyId body = 0, found = 0; uint32_t(found) < count; body++) {
+        if (physics->IsValid(body)) {
+            found++;
+            visit(body);
+        }
+    }
 }
 
 void PhysicsSpace::dispatch(const std::vector<ContactEvent>& events,
@@ -215,6 +308,12 @@ PackedByteArray PhysicsSpace::save() const {
         write_vec3(writer, result.wall_normal);
     }
 
+    each_body([&](BodyId body) {
+        for (ShapeId shape : physics->BodyShapes(body)) {
+            writer.write_u8(uint8_t(collider_of(shape)));
+        }
+    });
+
     PackedByteArray bytes;
     bytes.resize(int64_t(writer.size()));
     std::memcpy(bytes.ptrw(), writer.data(), writer.size());
@@ -250,6 +349,13 @@ void PhysicsSpace::load(const PackedByteArray& data) {
         result.wall_normal = read_vec3(reader);
         moves[body] = result;
     }
+
+    colliders.clear();
+    each_body([&](BodyId body) {
+        for (ShapeId shape : physics->BodyShapes(body)) {
+            colliders[shape] = reader.read_u8();
+        }
+    });
 }
 
 void PhysicsSpace::end_load() {
@@ -261,17 +367,12 @@ void PhysicsSpace::end_load() {
         entry.value->body = INVALID_ID;
     }
 
-    uint32_t count = physics->BodyCount();
-    for (BodyId body = 0, found = 0; uint32_t(found) < count; body++) {
-        if (!physics->IsValid(body)) {
-            continue;
-        }
-        found++;
+    each_body([&](BodyId body) {
         PhysicsLink** link = links_by_id.getptr(physics->GetBody(body).user_data);
         if (link) {
             bind(*link, body);
         }
-    }
+    });
 
     for (const KeyValue<uint64_t, PhysicsLink*>& entry : links_by_id) {
         if (entry.value->body == INVALID_ID) {
@@ -286,14 +387,9 @@ void PhysicsSpace::create_body(PhysicsLink* link) {
     GekkoPhysics::BodyDef def = link->describe_body();
     def.user_data = link->link_id;
     BodyId body = physics->CreateBody(def);
-
-    std::vector<ShapeDef> shapes;
-    link->describe_shapes(shapes);
-    for (const ShapeDef& shape : shapes) {
-        physics->AddShape(body, shape);
-    }
-
     bind(link, body);
+    add_shapes(link, ALL_COLLIDERS);
+
     link->shown = def.position;
     link->follow(def.position);
 }

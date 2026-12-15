@@ -138,6 +138,12 @@ int GekkoPhysicsWorld::get_body_count() const {
     return space ? int(space->world().BodyCount()) : 0;
 }
 
+void GekkoPhysicsWorld::advance() {
+    if (space) {
+        space->begin_tick();
+    }
+}
+
 void GekkoPhysicsWorld::post_advance() {
     if (space) {
         space->step();

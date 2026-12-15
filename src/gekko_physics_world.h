@@ -34,6 +34,7 @@ class GekkoPhysicsWorld : public GekkoStateNode {
     int64_t get_checksum() const;
     int get_body_count() const;
 
+    void advance() override;
     void post_advance() override;
     Array save_state() const override;
     void load_state(const Array& state) override;
