@@ -52,11 +52,11 @@ A tick can run many times and must match on every machine.
 - `Gekko.randi()`, not `randi()`.
 - `GekkoTimer`, not `Timer`.
 - `Gekko.play_sound`, not `AudioStreamPlayer.play()`.
-- No built-in physics for gameplay. See below.
+- GekkoPhysics, not Godot's physics, for gameplay. See below.
 
-### Built-in physics isn't supported
+### Physics
 
-Godot's physics isn't saved or rolled back. It runs on its own clock, keeps its state inside the engine and isn't deterministic, so the same inputs can give a different game. Move and collide in `_gekko_tick` with whole numbers, like the examples. Physics is fine for effects that don't change the game, like debris.
+Godot's physics isn't saved or rolled back. It runs on its own clock, keeps its state inside the engine and isn't deterministic, so the same inputs can give a different game. Use the GekkoPhysics nodes instead: bodies, characters and areas that are deterministic and roll back with everything else. See [Physics](physics.md). Godot's physics is fine for effects that don't change the game, like debris.
 
 ## 4. Core features
 
