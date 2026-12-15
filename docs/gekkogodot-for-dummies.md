@@ -94,6 +94,8 @@ Runs the match. One per match scene.
 
 Every player needs the same `num_players`, input schema and `ticks_per_second`. The other settings are per player, so each one can pick their own.
 
+Physics engines, GekkoPhysics included, take velocities per second. A speed you think of per tick is that value times `ticks_per_second`.
+
 Signals: `ticked`, `session_started`, `session_stopped`, `player_connected`, `player_disconnected`, `stalled`, `resumed`, `spectator_paused`, `spectator_resumed`, `desync_detected`, `replay_saved`.
 
 ### GekkoInputSchema and GekkoInput
