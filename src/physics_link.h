@@ -1,0 +1,69 @@
+#pragma once
+
+#include "physics_space.h"
+
+#include <optional>
+
+namespace godot {
+
+class GekkoPhysicsWorld;
+
+struct BodySettings {
+    GekkoPhysics::BodyType type = GekkoPhysics::BodyType::Dynamic;
+    bool manual = false;
+    double mass = 1.0;
+    double gravity_scale = 1.0;
+    double damping = 0.0;
+    bool can_sleep = true;
+    uint32_t layer = 1;
+    uint32_t mask = 1;
+    double friction = 0.5;
+    double bounce = 0.0;
+    Vec3 velocity;
+    std::optional<Vec3> position;
+};
+
+class BodyLink : public PhysicsLink {
+  public:
+    GekkoPhysics::BodyDef describe_body() override;
+    void describe_shapes(std::vector<GekkoPhysics::ShapeDef>& shapes) override;
+
+    BodySettings settings;
+
+  protected:
+    virtual GekkoPhysics::BodyType body_type() const;
+    virtual bool is_trigger() const;
+    virtual Vec3 authored_position() const = 0;
+    virtual GekkoPhysics::Mat3 authored_rotation() const = 0;
+    virtual void authored_shapes(std::vector<GekkoPhysics::ShapeDef>& shapes) const = 0;
+
+    void enter_world(bool want_2d);
+    void exit_world();
+    GekkoPhysicsWorld* find_world() const;
+    bool is_bound() const;
+
+    Vec3 get_fixed_position() const;
+    void set_fixed_position(const Vec3& value);
+    Vec3 get_fixed_velocity() const;
+    void set_fixed_velocity(const Vec3& value);
+    uint32_t get_layer() const;
+    void set_layer(uint32_t value);
+    uint32_t get_mask() const;
+    void set_mask(uint32_t value);
+    void wake_body();
+    bool is_body_sleeping() const;
+
+    GekkoPhysics::MoveResult move_body(const GekkoPhysics::MoveDef& def);
+    GekkoPhysics::MoveResult last_move() const;
+    Array describe_hits(Variant (*convert)(const Vec3&)) const;
+    TypedArray<Node> overlapping_nodes() const;
+
+    PhysicsSpace* space = nullptr;
+
+  private:
+    void apply_filter();
+};
+
+PhysicsLink* as_physics_link(Node* node);
+
+} // namespace godot

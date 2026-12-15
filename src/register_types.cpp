@@ -2,14 +2,18 @@
 
 #include "gekko.h"
 #include "gekko_animation_player.h"
+#include "gekko_body_2d.h"
+#include "gekko_body_3d.h"
 #include "gekko_fx.h"
 #include "gekko_input.h"
 #include "gekko_input_schema.h"
 #include "gekko_log.h"
 #include "gekko_overlay.h"
 #include "gekko_peer_transport.h"
+#include "gekko_physics_world.h"
 #include "gekko_session.h"
 #include "gekko_settings.h"
+#include "gekko_shape.h"
 #include "gekko_smoothing.h"
 #include "gekko_spawner.h"
 #include "gekko_state_node.h"
@@ -43,6 +47,26 @@ void initialize_gekkonet_module(ModuleInitializationLevel level) {
     GDREGISTER_CLASS(GekkoAnimationPlayer);
     GDREGISTER_CLASS(GekkoSession);
     GDREGISTER_ABSTRACT_CLASS(GekkoFx);
+    GDREGISTER_ABSTRACT_CLASS(GekkoShape);
+    GDREGISTER_ABSTRACT_CLASS(GekkoShape2D);
+    GDREGISTER_CLASS(GekkoCircleShape2D);
+    GDREGISTER_CLASS(GekkoRectShape2D);
+    GDREGISTER_CLASS(GekkoCapsuleShape2D);
+    GDREGISTER_ABSTRACT_CLASS(GekkoShape3D);
+    GDREGISTER_CLASS(GekkoSphereShape3D);
+    GDREGISTER_CLASS(GekkoBoxShape3D);
+    GDREGISTER_CLASS(GekkoCapsuleShape3D);
+    GDREGISTER_ABSTRACT_CLASS(GekkoPhysicsWorld);
+    GDREGISTER_CLASS(GekkoPhysicsWorld2D);
+    GDREGISTER_CLASS(GekkoPhysicsWorld3D);
+    GDREGISTER_CLASS(GekkoBody2D);
+    GDREGISTER_CLASS(GekkoCharacter2D);
+    GDREGISTER_CLASS(GekkoArea2D);
+    GDREGISTER_CLASS(GekkoCollider2D);
+    GDREGISTER_CLASS(GekkoBody3D);
+    GDREGISTER_CLASS(GekkoCharacter3D);
+    GDREGISTER_CLASS(GekkoArea3D);
+    GDREGISTER_CLASS(GekkoCollider3D);
     GDREGISTER_INTERNAL_CLASS(GekkoOverlay);
 
     GekkoSettings::register_defaults();
