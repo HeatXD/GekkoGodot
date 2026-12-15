@@ -11,6 +11,11 @@ static const char* LOG_DIRECTORY = "user://gekko/logs";
 static const int KEPT_MATCHES = 20;
 static const int LOG_VERSION = 1;
 
+static PackedStringArray files_in(const String& directory) {
+    Ref<DirAccess> dir = DirAccess::open(directory);
+    return dir.is_valid() ? dir->get_files() : PackedStringArray();
+}
+
 MatchLog::~MatchLog() {
     close();
 }
@@ -101,7 +106,7 @@ void MatchLog::remove_old_matches() {
     for (const String& match : logs->get_directories()) {
         String directory = String(LOG_DIRECTORY).path_join(match);
         uint64_t newest = 0;
-        for (const String& log : DirAccess::get_files_at(directory)) {
+        for (const String& log : files_in(directory)) {
             newest = std::max(newest, FileAccess::get_modified_time(directory.path_join(log)));
         }
         matches.push_back({newest, directory});
@@ -109,7 +114,7 @@ void MatchLog::remove_old_matches() {
 
     std::sort(matches.begin(), matches.end());
     for (int i = 0; i + KEPT_MATCHES < int(matches.size()); i++) {
-        for (const String& log : DirAccess::get_files_at(matches[i].second)) {
+        for (const String& log : files_in(matches[i].second)) {
             DirAccess::remove_absolute(matches[i].second.path_join(log));
         }
         DirAccess::remove_absolute(matches[i].second);
