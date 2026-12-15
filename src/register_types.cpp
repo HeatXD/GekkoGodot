@@ -2,6 +2,7 @@
 
 #include "gekko.h"
 #include "gekko_animation_player.h"
+#include "gekko_fx.h"
 #include "gekko_input.h"
 #include "gekko_input_schema.h"
 #include "gekko_log.h"
@@ -41,6 +42,7 @@ void initialize_gekkonet_module(ModuleInitializationLevel level) {
     GDREGISTER_CLASS(GekkoSmoothing);
     GDREGISTER_CLASS(GekkoAnimationPlayer);
     GDREGISTER_CLASS(GekkoSession);
+    GDREGISTER_ABSTRACT_CLASS(GekkoFx);
     GDREGISTER_INTERNAL_CLASS(GekkoOverlay);
 
     GekkoSettings::register_defaults();
