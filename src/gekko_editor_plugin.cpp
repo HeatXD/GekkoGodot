@@ -41,7 +41,8 @@ void GekkoColliderGizmo3D::_redraw(const Ref<EditorNode3DGizmo>& gizmo) {
 
     PackedVector3Array lines =
         line_segments(collider->get_shape()->debug_shape()->get_debug_mesh());
-    gizmo->add_lines(lines, get_material(collider->is_disabled() ? "disabled" : "shape", gizmo));
+    gizmo->add_lines(lines,
+                     get_material(collider->is_drawn_disabled() ? "disabled" : "shape", gizmo));
     gizmo->add_collision_segments(lines);
 }
 

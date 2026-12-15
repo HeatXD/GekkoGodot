@@ -122,7 +122,10 @@ class GekkoCollider2D : public Node2D, public ColliderLink {
     void set_disabled(bool value);
     bool is_disabled() const;
 
+    bool is_drawn_disabled() const;
+
     bool describe(GekkoPhysics::ShapeDef& shape) const override;
+    void redraw() override;
     PackedStringArray _get_configuration_warnings() const override;
 
   protected:
@@ -134,6 +137,30 @@ class GekkoCollider2D : public Node2D, public ColliderLink {
 
     Ref<GekkoShape2D> shape;
     bool disabled = false;
+};
+
+class GekkoColliderGroup2D : public Node2D, public ColliderGroupLink {
+    GDCLASS(GekkoColliderGroup2D, Node2D)
+
+  public:
+    GekkoColliderGroup2D();
+
+    void set_collision_layer(int64_t value);
+    int64_t get_collision_layer() const;
+    void set_collision_mask(int64_t value);
+    int64_t get_collision_mask() const;
+    void set_trigger(bool value);
+    bool is_trigger() const;
+    void set_disabled(bool value);
+    bool is_disabled() const;
+
+    Node* group_node() override;
+    void place(GekkoPhysics::ShapeDef& shape) const override;
+    PackedStringArray _get_configuration_warnings() const override;
+
+  protected:
+    static void _bind_methods();
+    void _notification(int what);
 };
 
 } // namespace godot

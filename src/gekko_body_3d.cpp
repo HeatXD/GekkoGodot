@@ -184,7 +184,9 @@ PackedStringArray GekkoBody3D::_get_configuration_warnings() const {
 
     bool has_collider = false;
     for (int i = 0; i < get_child_count(); i++) {
-        has_collider = has_collider || Object::cast_to<GekkoCollider3D>(get_child(i));
+        Node* child = get_child(i);
+        has_collider = has_collider || Object::cast_to<GekkoCollider3D>(child) ||
+                       Object::cast_to<GekkoColliderGroup3D>(child);
     }
     if (!has_collider) {
         warnings.push_back("Add a GekkoCollider3D child to give the body a shape.");
@@ -455,6 +457,15 @@ bool GekkoCollider3D::is_disabled() const {
     return disabled;
 }
 
+bool GekkoCollider3D::is_drawn_disabled() const {
+    return disabled || in_disabled_group(this);
+}
+
+void GekkoCollider3D::redraw() {
+    update_gizmos();
+    update_debug_mesh();
+}
+
 bool GekkoCollider3D::describe(ShapeDef& described) const {
     if (shape.is_null() || disabled) {
         return false;
@@ -478,7 +489,7 @@ void GekkoCollider3D::update_debug_mesh() {
         return;
     }
 
-    debug_mesh->set_visible(shape.is_valid() && !disabled);
+    debug_mesh->set_visible(shape.is_valid() && !is_drawn_disabled());
     if (shape.is_valid()) {
         debug_mesh->set_mesh(shape->debug_shape()->get_debug_mesh());
     }
@@ -486,8 +497,10 @@ void GekkoCollider3D::update_debug_mesh() {
 
 PackedStringArray GekkoCollider3D::_get_configuration_warnings() const {
     PackedStringArray warnings;
-    if (!Object::cast_to<GekkoBody3D>(get_parent())) {
-        warnings.push_back("A GekkoCollider3D shapes its parent GekkoBody3D, so put it under one.");
+    Node* parent = get_parent();
+    if (!Object::cast_to<GekkoBody3D>(parent) && !Object::cast_to<GekkoColliderGroup3D>(parent)) {
+        warnings.push_back("A GekkoCollider3D shapes its parent GekkoBody3D or "
+                           "GekkoColliderGroup3D, so put it under one.");
     }
     if (shape.is_null()) {
         warnings.push_back("Pick a shape.");
@@ -523,4 +536,105 @@ void GekkoCollider3D::_bind_methods() {
         "set_shape",
         "get_shape");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "disabled"), "set_disabled", "is_disabled");
+}
+
+GekkoColliderGroup3D::GekkoColliderGroup3D() {
+    set_notify_local_transform(true);
+}
+
+void GekkoColliderGroup3D::set_collision_layer(int64_t value) {
+    set_group_layer(uint32_t(value));
+}
+
+int64_t GekkoColliderGroup3D::get_collision_layer() const {
+    return get_group_layer();
+}
+
+void GekkoColliderGroup3D::set_collision_mask(int64_t value) {
+    set_group_mask(uint32_t(value));
+}
+
+int64_t GekkoColliderGroup3D::get_collision_mask() const {
+    return get_group_mask();
+}
+
+void GekkoColliderGroup3D::set_trigger(bool value) {
+    set_group_trigger(value);
+}
+
+bool GekkoColliderGroup3D::is_trigger() const {
+    return get_group_trigger();
+}
+
+void GekkoColliderGroup3D::set_disabled(bool value) {
+    set_group_disabled(value);
+}
+
+bool GekkoColliderGroup3D::is_disabled() const {
+    return get_group_disabled();
+}
+
+Node* GekkoColliderGroup3D::group_node() {
+    return this;
+}
+
+void GekkoColliderGroup3D::place(ShapeDef& shape) const {
+    Mat3 turn = authored_basis(get_rotation_degrees());
+    shape.center = turn * shape.center + authored_vec3(get_position());
+    shape.rotation = turn * shape.rotation;
+}
+
+PackedStringArray GekkoColliderGroup3D::_get_configuration_warnings() const {
+    PackedStringArray warnings;
+    if (!Object::cast_to<GekkoBody3D>(get_parent())) {
+        warnings.push_back(
+            "A GekkoColliderGroup3D belongs to its parent GekkoBody3D, so put it under one.");
+    }
+
+    bool has_collider = false;
+    for (int i = 0; i < get_child_count(); i++) {
+        has_collider = has_collider || Object::cast_to<GekkoCollider3D>(get_child(i));
+    }
+    if (!has_collider) {
+        warnings.push_back("Add GekkoCollider3D children to give the group shapes.");
+    }
+    return warnings;
+}
+
+void GekkoColliderGroup3D::_notification(int what) {
+    if (what == NOTIFICATION_PARENTED) {
+        update_configuration_warnings();
+        group_parented();
+    } else if (what == NOTIFICATION_UNPARENTED) {
+        group_unparented();
+    } else if (what == NOTIFICATION_LOCAL_TRANSFORM_CHANGED) {
+        group_changed();
+    } else if (what == NOTIFICATION_CHILD_ORDER_CHANGED) {
+        update_configuration_warnings();
+    }
+}
+
+void GekkoColliderGroup3D::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("set_collision_layer", "layer"),
+                         &GekkoColliderGroup3D::set_collision_layer);
+    ClassDB::bind_method(D_METHOD("get_collision_layer"),
+                         &GekkoColliderGroup3D::get_collision_layer);
+    ClassDB::bind_method(D_METHOD("set_collision_mask", "mask"),
+                         &GekkoColliderGroup3D::set_collision_mask);
+    ClassDB::bind_method(D_METHOD("get_collision_mask"), &GekkoColliderGroup3D::get_collision_mask);
+    ClassDB::bind_method(D_METHOD("set_trigger", "trigger"), &GekkoColliderGroup3D::set_trigger);
+    ClassDB::bind_method(D_METHOD("is_trigger"), &GekkoColliderGroup3D::is_trigger);
+    ClassDB::bind_method(D_METHOD("set_disabled", "disabled"), &GekkoColliderGroup3D::set_disabled);
+    ClassDB::bind_method(D_METHOD("is_disabled"), &GekkoColliderGroup3D::is_disabled);
+
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "trigger"), "set_trigger", "is_trigger");
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "disabled"), "set_disabled", "is_disabled");
+
+    ADD_GROUP("Collision", "collision_");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "collision_layer", PROPERTY_HINT_LAYERS_3D_PHYSICS),
+                 "set_collision_layer",
+                 "get_collision_layer");
+    ADD_PROPERTY(PropertyInfo(Variant::INT, "collision_mask", PROPERTY_HINT_LAYERS_3D_PHYSICS),
+                 "set_collision_mask",
+                 "get_collision_mask");
 }

@@ -6,6 +6,7 @@
 
 namespace godot {
 
+class BodyLink;
 class GekkoPhysicsWorld;
 
 struct BodySettings {
@@ -28,14 +29,53 @@ class ColliderLink {
     virtual ~ColliderLink() = default;
 
     virtual bool describe(GekkoPhysics::ShapeDef& shape) const = 0;
+    virtual void redraw() = 0;
     bool is_leaving() const;
 
   protected:
     void collider_changed(Node* collider);
     void collider_parented(Node* collider);
     void collider_unparented();
+    static bool in_disabled_group(const Node* collider);
 
   private:
+    ObjectID owner;
+    bool leaving = false;
+};
+
+class ColliderGroupLink {
+  public:
+    virtual ~ColliderGroupLink() = default;
+
+    virtual Node* group_node() = 0;
+    virtual void place(GekkoPhysics::ShapeDef& shape) const = 0;
+    GekkoPhysics::ShapeGroupDef describe_group(bool body_trigger) const;
+    bool draws_disabled() const;
+    bool is_leaving() const;
+
+  protected:
+    void group_changed();
+    void group_parented();
+    void group_unparented();
+
+    uint32_t get_group_layer() const;
+    void set_group_layer(uint32_t value);
+    uint32_t get_group_mask() const;
+    void set_group_mask(uint32_t value);
+    bool get_group_trigger() const;
+    void set_group_trigger(bool value);
+    bool get_group_disabled() const;
+    void set_group_disabled(bool value);
+
+  private:
+    BodyLink* body_link() const;
+    const GekkoPhysics::ShapeGroup* bound() const;
+    void apply_filter();
+
+    uint32_t layer = 1;
+    uint32_t mask = 1;
+    bool trigger = false;
+    bool disabled = false;
     ObjectID owner;
     bool leaving = false;
 };
@@ -45,7 +85,10 @@ class BodyLink : public PhysicsLink {
     GekkoPhysics::BodyDef describe_body() override;
     void describe_groups(std::vector<ColliderGroup>& groups) override;
     void reshape(Node* collider);
+    void reshape_group(Node* container);
     void reshape_all();
+    const GekkoPhysics::ShapeGroup* bound_group(Node* container);
+    void apply_group_filter(Node* group);
 
     BodySettings settings;
 
@@ -81,6 +124,7 @@ class BodyLink : public PhysicsLink {
   private:
     void apply_filter();
     const GekkoPhysics::ShapeGroup* bound_group(int group) const;
+    std::optional<int> group_index(Node* container);
     static bool describe_colliders(Node* parent, std::vector<ColliderShape>& shapes);
     static int collider_index(Node* parent, Node* collider);
 };
@@ -88,5 +132,7 @@ class BodyLink : public PhysicsLink {
 PhysicsLink* as_physics_link(Node* node);
 BodyLink* as_body_link(Node* node);
 ColliderLink* as_collider_link(Node* node);
+ColliderGroupLink* as_group_link(Node* node);
+BodyLink* owning_body(Node* container);
 
 } // namespace godot

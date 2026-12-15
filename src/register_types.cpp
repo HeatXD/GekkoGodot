@@ -71,10 +71,12 @@ void initialize_gekkonet_module(ModuleInitializationLevel level) {
     GDREGISTER_CLASS(GekkoCharacter2D);
     GDREGISTER_CLASS(GekkoArea2D);
     GDREGISTER_CLASS(GekkoCollider2D);
+    GDREGISTER_CLASS(GekkoColliderGroup2D);
     GDREGISTER_CLASS(GekkoBody3D);
     GDREGISTER_CLASS(GekkoCharacter3D);
     GDREGISTER_CLASS(GekkoArea3D);
     GDREGISTER_CLASS(GekkoCollider3D);
+    GDREGISTER_CLASS(GekkoColliderGroup3D);
     GDREGISTER_INTERNAL_CLASS(GekkoOverlay);
 
     GekkoSettings::register_defaults();
