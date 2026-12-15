@@ -10,3 +10,4 @@
 [submodule "thirdparty/GekkoPhysics"]
 	path = thirdparty/GekkoPhysics
 	url = https://github.com/HeatXD/GekkoPhysics
+	ignore = untracked
