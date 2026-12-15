@@ -113,11 +113,13 @@ void PhysicsSpace::step() {
         }
     }
 
-    dispatch(began, true);
-    dispatch(ended, false);
+    dispatch(began, ended, true);
+    dispatch(ended, began, false);
 }
 
-void PhysicsSpace::dispatch(std::span<const ContactEvent> events, bool began) {
+void PhysicsSpace::dispatch(const std::vector<ContactEvent>& events,
+                            const std::vector<ContactEvent>& opposite,
+                            bool began) {
     std::span<const Contact> current = physics->GetContacts();
     std::vector<Contact> contacts(current.begin(), current.end());
 
@@ -131,6 +133,13 @@ void PhysicsSpace::dispatch(std::span<const ContactEvent> events, bool began) {
         }
         return count;
     };
+    auto count_in = [&](const std::vector<ContactEvent>& list, std::pair<BodyId, BodyId> pair) {
+        int count = 0;
+        for (const ContactEvent& event : list) {
+            count += pair_of(event.body_a, event.body_b) == pair;
+        }
+        return count;
+    };
 
     std::set<std::pair<BodyId, BodyId>> reported;
     for (const ContactEvent& event : events) {
@@ -139,12 +148,10 @@ void PhysicsSpace::dispatch(std::span<const ContactEvent> events, bool began) {
             continue;
         }
 
-        int changed = 0;
-        for (const ContactEvent& other : events) {
-            changed += pair_of(other.body_a, other.body_b) == pair;
-        }
         int remaining = touching(event.body_a, event.body_b);
-        if (began ? remaining != changed : remaining != 0) {
+        bool continued = began ? remaining != count_in(events, pair) || count_in(opposite, pair) > 0
+                               : remaining != 0;
+        if (continued) {
             continue;
         }
 

@@ -57,7 +57,9 @@ class PhysicsSpace {
   private:
     void create_body(PhysicsLink* link);
     void bind(PhysicsLink* link, BodyId body);
-    void dispatch(std::span<const GekkoPhysics::ContactEvent> events, bool began);
+    void dispatch(const std::vector<GekkoPhysics::ContactEvent>& events,
+                  const std::vector<GekkoPhysics::ContactEvent>& opposite,
+                  bool began);
 
     std::unique_ptr<GekkoPhysics::World> physics;
     HashMap<uint64_t, PhysicsLink*> links_by_id;
