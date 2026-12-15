@@ -2,6 +2,7 @@
 
 #include "gekko.h"
 #include "gekko_settings.h"
+#include "physics_link.h"
 
 #include <cstring>
 #include <godot_cpp/classes/script.hpp>
@@ -115,6 +116,7 @@ Dictionary GekkoSync::read_watched() {
 
     if (!watched_names_ready) {
         watched_names.clear();
+        bool physics_body = as_physics_link(entity);
         TypedArray<Dictionary> list = entity->get_property_list();
         for (int i = 0; i < list.size(); i++) {
             Dictionary property = list[i];
@@ -125,7 +127,8 @@ Dictionary GekkoSync::read_watched() {
                 transform = transform || name == transform_property;
             }
 
-            if ((script_variable || transform) && !properties.has(name) && !ignored.has(name)) {
+            if ((script_variable || (transform && !physics_body)) && !properties.has(name) &&
+                !ignored.has(name)) {
                 watched_names.push_back(name);
             }
         }
