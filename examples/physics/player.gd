@@ -7,10 +7,22 @@ const COLORS := [Color("4fc3f7"), Color("ff8a65")]
 
 var fall := GekkoFx.ratio(1500, 60)
 var index := 0
+var crates_in_reach := 0
 
 
-func _ready() -> void:
-	$Visual.color = COLORS[index % COLORS.size()]
+func _process(_delta: float) -> void:
+	var color: Color = COLORS[index % COLORS.size()]
+	$Visual.color = color.lightened(0.4) if crates_in_reach > 0 else color
+
+
+func _on_reach_body_entered(body: Node) -> void:
+	if body.is_in_group(&"crates"):
+		crates_in_reach += 1
+
+
+func _on_reach_body_exited(body: Node) -> void:
+	if body.is_in_group(&"crates"):
+		crates_in_reach -= 1
 
 
 func _gekko_tick(input: GekkoInput) -> void:
