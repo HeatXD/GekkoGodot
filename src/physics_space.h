@@ -40,7 +40,9 @@ class PhysicsLink {
     virtual GekkoPhysics::BodyDef describe_body() = 0;
     virtual void describe_groups(std::vector<ColliderGroup>& groups) = 0;
     virtual void follow(const Vec3& position) = 0;
+    virtual Node* group_node(int group);
     virtual void touched(PhysicsLink* other, bool began);
+    virtual void group_touched(int group, PhysicsLink* other, bool began);
 
     BodyId body = INVALID_ID;
     uint64_t link_id = 0;
@@ -58,6 +60,7 @@ class PhysicsSpace {
     void detach(PhysicsLink* link);
     PhysicsLink* link_of(BodyId body) const;
     Node* node_of(BodyId body) const;
+    Node* group_node_of(ShapeGroupId group) const;
 
     GekkoPhysics::MoveResult
     move(PhysicsLink* link, const Vec3& velocity, const GekkoPhysics::MoveDef& def);
@@ -91,6 +94,8 @@ class PhysicsSpace {
     void dispatch(const std::vector<GekkoPhysics::ContactEvent>& events,
                   const std::vector<GekkoPhysics::ContactEvent>& opposite,
                   bool began);
+    void report_bodies(const GekkoPhysics::ContactEvent& event, bool began);
+    void report_group(uint64_t side, bool began);
 
     std::unique_ptr<GekkoPhysics::World> physics;
     HashMap<uint64_t, PhysicsLink*> links_by_id;

@@ -74,6 +74,7 @@ Dictionary GekkoPhysicsWorld::describe_hit(bool found, const RayHit& hit) const 
     }
 
     result["body"] = space->node_of(hit.body);
+    result["group"] = space->group_node_of(hit.group);
     result["point"] = to_variant(hit.point);
     result["normal"] = to_variant(hit.normal);
     result["fraction"] = fx_value(hit.fraction);

@@ -156,6 +156,7 @@ class GekkoColliderGroup2D : public Node2D, public ColliderGroupLink {
 
     Node* group_node() override;
     void place(GekkoPhysics::ShapeDef& shape) const override;
+    void touched(Node* other, bool began) override;
     PackedStringArray _get_configuration_warnings() const override;
 
   protected:

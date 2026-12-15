@@ -49,6 +49,7 @@ class ColliderGroupLink {
 
     virtual Node* group_node() = 0;
     virtual void place(GekkoPhysics::ShapeDef& shape) const = 0;
+    virtual void touched(Node* other, bool began) = 0;
     GekkoPhysics::ShapeGroupDef describe_group(bool body_trigger) const;
     bool draws_disabled() const;
     bool is_leaving() const;
@@ -84,6 +85,8 @@ class BodyLink : public PhysicsLink {
   public:
     GekkoPhysics::BodyDef describe_body() override;
     void describe_groups(std::vector<ColliderGroup>& groups) override;
+    Node* group_node(int group) override;
+    void group_touched(int group, PhysicsLink* other, bool began) override;
     void reshape(Node* collider);
     void reshape_group(Node* container);
     void reshape_all();

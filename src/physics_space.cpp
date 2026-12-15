@@ -3,6 +3,7 @@
 #include "state_codec.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <godot_cpp/variant/utility_functions.hpp>
 #include <set>
@@ -18,7 +19,13 @@ using GekkoPhysics::ShapeDef;
 using GekkoPhysics::World;
 using GekkoPhysics::WorldDef;
 
+Node* PhysicsLink::group_node(int group) {
+    return nullptr;
+}
+
 void PhysicsLink::touched(PhysicsLink* other, bool began) {}
+
+void PhysicsLink::group_touched(int group, PhysicsLink* other, bool began) {}
 
 PhysicsSpace::PhysicsSpace(const WorldDef& def) : physics(std::make_unique<World>(def)) {}
 
@@ -80,6 +87,14 @@ PhysicsLink* PhysicsSpace::link_of(BodyId body) const {
 Node* PhysicsSpace::node_of(BodyId body) const {
     PhysicsLink* link = link_of(body);
     return link ? link->link_node() : nullptr;
+}
+
+Node* PhysicsSpace::group_node_of(ShapeGroupId group) const {
+    if (!physics->IsValidShapeGroup(group)) {
+        return nullptr;
+    }
+    PhysicsLink* link = link_of(physics->GetShapeGroup(group).body);
+    return link ? link->group_node(group_index(group)) : nullptr;
 }
 
 MoveResult PhysicsSpace::move(PhysicsLink* link, const Vec3& velocity, const MoveDef& def) {
@@ -271,54 +286,95 @@ template <typename Visit> void PhysicsSpace::each_body(Visit visit) const {
     }
 }
 
+static uint64_t side_key(int32_t first, int32_t second) {
+    return uint64_t(uint32_t(first)) << 32 | uint32_t(second);
+}
+
+template <typename Item> static std::array<uint64_t, 1> body_keys(const Item& item) {
+    return {side_key(std::min(item.body_a, item.body_b), std::max(item.body_a, item.body_b))};
+}
+
+template <typename Item> static std::array<uint64_t, 2> group_keys(const Item& item) {
+    return {side_key(item.group_a, item.body_b), side_key(item.group_b, item.body_a)};
+}
+
+template <typename Keys, typename Report>
+static void report_changes(const std::vector<ContactEvent>& events,
+                           const std::vector<ContactEvent>& opposite,
+                           const std::vector<Contact>& contacts,
+                           bool began,
+                           Keys keys,
+                           Report report) {
+    auto count = [&](const auto& list, uint64_t key) {
+        int total = 0;
+        for (const auto& item : list) {
+            for (uint64_t found : keys(item)) {
+                total += found == key;
+            }
+        }
+        return total;
+    };
+
+    std::set<uint64_t> reported;
+    for (const ContactEvent& event : events) {
+        for (uint64_t key : keys(event)) {
+            if (!reported.insert(key).second) {
+                continue;
+            }
+            int remaining = count(contacts, key);
+            bool continued = began ? remaining != count(events, key) || count(opposite, key) > 0
+                                   : remaining != 0;
+            if (!continued) {
+                report(event, key);
+            }
+        }
+    }
+}
+
 void PhysicsSpace::dispatch(const std::vector<ContactEvent>& events,
                             const std::vector<ContactEvent>& opposite,
                             bool began) {
     std::span<const Contact> current = physics->GetContacts();
     std::vector<Contact> contacts(current.begin(), current.end());
 
-    auto pair_of = [](BodyId a, BodyId b) {
-        return std::make_pair(std::min(a, b), std::max(a, b));
-    };
-    auto touching = [&](BodyId a, BodyId b) {
-        int count = 0;
-        for (const Contact& contact : contacts) {
-            count += pair_of(contact.body_a, contact.body_b) == pair_of(a, b);
-        }
-        return count;
-    };
-    auto count_in = [&](const std::vector<ContactEvent>& list, std::pair<BodyId, BodyId> pair) {
-        int count = 0;
-        for (const ContactEvent& event : list) {
-            count += pair_of(event.body_a, event.body_b) == pair;
-        }
-        return count;
-    };
+    report_changes(
+        events,
+        opposite,
+        contacts,
+        began,
+        [](const auto& item) { return body_keys(item); },
+        [&](const ContactEvent& event, uint64_t) { report_bodies(event, began); });
+    report_changes(
+        events,
+        opposite,
+        contacts,
+        began,
+        [](const auto& item) { return group_keys(item); },
+        [&](const ContactEvent&, uint64_t side) { report_group(side, began); });
+}
 
-    std::set<std::pair<BodyId, BodyId>> reported;
-    for (const ContactEvent& event : events) {
-        std::pair<BodyId, BodyId> pair = pair_of(event.body_a, event.body_b);
-        if (!reported.insert(pair).second) {
-            continue;
-        }
+void PhysicsSpace::report_bodies(const ContactEvent& event, bool began) {
+    PhysicsLink* a = link_of(event.body_a);
+    PhysicsLink* b = link_of(event.body_b);
+    if (a && b) {
+        a->touched(b, began);
+    }
+    a = link_of(event.body_a);
+    b = link_of(event.body_b);
+    if (a && b) {
+        b->touched(a, began);
+    }
+}
 
-        int remaining = touching(event.body_a, event.body_b);
-        bool continued = began ? remaining != count_in(events, pair) || count_in(opposite, pair) > 0
-                               : remaining != 0;
-        if (continued) {
-            continue;
-        }
-
-        PhysicsLink* a = link_of(event.body_a);
-        PhysicsLink* b = link_of(event.body_b);
-        if (a && b) {
-            a->touched(b, began);
-        }
-        a = link_of(event.body_a);
-        b = link_of(event.body_b);
-        if (a && b) {
-            b->touched(a, began);
-        }
+void PhysicsSpace::report_group(uint64_t side, bool began) {
+    ShapeGroupId group = ShapeGroupId(side >> 32);
+    PhysicsLink* other = link_of(BodyId(uint32_t(side)));
+    int index = group_index(group);
+    if (!other || index <= 0 || !physics->IsValidShapeGroup(group)) {
+        return;
+    }
+    if (PhysicsLink* owner = link_of(physics->GetShapeGroup(group).body)) {
+        owner->group_touched(index, other, began);
     }
 }
 

@@ -272,6 +272,25 @@ int BodyLink::collider_index(Node* parent, Node* collider) {
     return ALL_COLLIDERS;
 }
 
+Node* BodyLink::group_node(int group) {
+    Node* node = link_node();
+    int index = 1;
+    for (int i = 0; i < node->get_child_count() && index <= group; i++) {
+        Node* child = node->get_child(i);
+        ColliderGroupLink* link = as_group_link(child);
+        if (link && !link->is_leaving() && index++ == group) {
+            return child;
+        }
+    }
+    return nullptr;
+}
+
+void BodyLink::group_touched(int group, PhysicsLink* other, bool began) {
+    if (ColliderGroupLink* link = as_group_link(group_node(group))) {
+        link->touched(other->link_node(), began);
+    }
+}
+
 std::optional<int> BodyLink::group_index(Node* container) {
     Node* node = link_node();
     if (container == node) {
@@ -483,6 +502,7 @@ Array BodyLink::describe_hits(Variant (*convert)(const Vec3&)) const {
     for (const MoveHit& hit : space->hits_of(this)) {
         Dictionary entry;
         entry["body"] = space->node_of(hit.body);
+        entry["group"] = space->group_node_of(hit.group);
         entry["point"] = convert(hit.point);
         entry["normal"] = convert(hit.normal);
         entry["travel"] = convert(hit.travel);

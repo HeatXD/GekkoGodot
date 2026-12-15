@@ -584,6 +584,10 @@ void GekkoColliderGroup3D::place(ShapeDef& shape) const {
     shape.rotation = turn * shape.rotation;
 }
 
+void GekkoColliderGroup3D::touched(Node* other, bool began) {
+    emit_signal(began ? "body_entered" : "body_exited", other);
+}
+
 PackedStringArray GekkoColliderGroup3D::_get_configuration_warnings() const {
     PackedStringArray warnings;
     if (!Object::cast_to<GekkoBody3D>(get_parent())) {
@@ -626,6 +630,9 @@ void GekkoColliderGroup3D::_bind_methods() {
     ClassDB::bind_method(D_METHOD("is_trigger"), &GekkoColliderGroup3D::is_trigger);
     ClassDB::bind_method(D_METHOD("set_disabled", "disabled"), &GekkoColliderGroup3D::set_disabled);
     ClassDB::bind_method(D_METHOD("is_disabled"), &GekkoColliderGroup3D::is_disabled);
+
+    ADD_SIGNAL(MethodInfo("body_entered", PropertyInfo(Variant::OBJECT, "body")));
+    ADD_SIGNAL(MethodInfo("body_exited", PropertyInfo(Variant::OBJECT, "body")));
 
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "trigger"), "set_trigger", "is_trigger");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "disabled"), "set_disabled", "is_disabled");
