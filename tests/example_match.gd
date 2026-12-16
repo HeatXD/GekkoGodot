@@ -6,6 +6,7 @@ var main: Node
 var role := "local"
 var ticks := 900
 var desyncs := 0
+var lagged := false
 var player_actions: Array[StringName] = []
 
 
@@ -14,6 +15,11 @@ func _initialize() -> void:
 	role = args[0]
 	var players := int(args[1])
 	ticks = int(args[2])
+	if args.size() > 3:
+		lagged = true
+		ProjectSettings.set_setting("gekko/debug/simulated_latency_ms", int(args[3]))
+		ProjectSettings.set_setting("gekko/debug/simulated_jitter_ms", 20)
+		ProjectSettings.set_setting("gekko/debug/simulated_packet_loss", 5)
 
 	for action in InputMap.get_actions():
 		if String(action).begins_with("p") and String(action)[1].is_valid_int():
@@ -62,7 +68,9 @@ func press_inputs(tick: int) -> void:
 	var seed := role.hash()
 	for index in player_actions.size():
 		var action := player_actions[index]
-		if (tick / 12 * 31 + index * 7 + seed) % 3 == 0:
+		if lagged and tick > ticks - 120:
+			Input.action_release(action)
+		elif (tick / 12 * 31 + index * 7 + seed) % 3 == 0:
 			Input.action_press(action)
 		else:
 			Input.action_release(action)

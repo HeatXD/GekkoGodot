@@ -1,0 +1,180 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="main"]
+[ext_resource type="GekkoInputSchema" path="res://input_schema.tres" id="schema"]
+[ext_resource type="Script" path="res://stage.gd" id="stage"]
+[ext_resource type="Script" path="res://block.gd" id="block"]
+[ext_resource type="PackedScene" path="res://crate.tscn" id="crate"]
+[ext_resource type="Script" path="res://goal.gd" id="goal"]
+[ext_resource type="Script" path="res://lobby.gd" id="lobby"]
+
+[sub_resource type="GekkoRectShape2D" id="GroundShape"]
+size = Vector2(960, 40)
+
+[sub_resource type="GekkoRectShape2D" id="LeftWallShape"]
+size = Vector2(20, 480)
+
+[sub_resource type="GekkoRectShape2D" id="RightWallShape"]
+size = Vector2(20, 480)
+
+[sub_resource type="GekkoRectShape2D" id="LedgeShape"]
+size = Vector2(180, 20)
+
+[sub_resource type="GekkoRectShape2D" id="GoalShape"]
+size = Vector2(120, 60)
+
+[node name="Main" type="Node2D"]
+script = ExtResource("main")
+
+[node name="Session" type="GekkoSession" parent="."]
+input_schema = ExtResource("schema")
+local_action_prefixes = PackedStringArray("p1_", "p2_")
+
+[node name="Stage" type="GekkoPhysicsWorld2D" parent="."]
+gravity = Vector2(0, 1500)
+script = ExtResource("stage")
+
+[node name="Ground" type="GekkoBody2D" parent="Stage"]
+position = Vector2(480, 520)
+type = 0
+
+[node name="Collider" type="GekkoCollider2D" parent="Stage/Ground"]
+shape = SubResource("GroundShape")
+
+[node name="Visual" type="Node2D" parent="Stage/Ground"]
+script = ExtResource("block")
+size = Vector2(480, 20)
+color = Color(0.27, 0.31, 0.38, 1)
+
+[node name="LeftWall" type="GekkoBody2D" parent="Stage"]
+position = Vector2(10, 260)
+type = 0
+
+[node name="Collider" type="GekkoCollider2D" parent="Stage/LeftWall"]
+shape = SubResource("LeftWallShape")
+
+[node name="Visual" type="Node2D" parent="Stage/LeftWall"]
+script = ExtResource("block")
+size = Vector2(10, 240)
+color = Color(0.27, 0.31, 0.38, 1)
+
+[node name="RightWall" type="GekkoBody2D" parent="Stage"]
+position = Vector2(950, 260)
+type = 0
+
+[node name="Collider" type="GekkoCollider2D" parent="Stage/RightWall"]
+shape = SubResource("RightWallShape")
+
+[node name="Visual" type="Node2D" parent="Stage/RightWall"]
+script = ExtResource("block")
+size = Vector2(10, 240)
+color = Color(0.27, 0.31, 0.38, 1)
+
+[node name="Ledge" type="GekkoBody2D" parent="Stage"]
+position = Vector2(620, 400)
+type = 0
+
+[node name="Collider" type="GekkoCollider2D" parent="Stage/Ledge"]
+shape = SubResource("LedgeShape")
+
+[node name="Visual" type="Node2D" parent="Stage/Ledge"]
+script = ExtResource("block")
+size = Vector2(90, 10)
+color = Color(0.27, 0.31, 0.38, 1)
+
+[node name="Crate1" parent="Stage" instance=ExtResource("crate")]
+position = Vector2(360, 480)
+
+[node name="Crate2" parent="Stage" instance=ExtResource("crate")]
+position = Vector2(440, 480)
+
+[node name="Crate3" parent="Stage" instance=ExtResource("crate")]
+position = Vector2(620, 370)
+
+[node name="Goal" type="GekkoArea2D" parent="Stage"]
+position = Vector2(860, 470)
+collision_layer = 8
+collision_mask = 4
+script = ExtResource("goal")
+
+[node name="Collider" type="GekkoCollider2D" parent="Stage/Goal"]
+shape = SubResource("GoalShape")
+
+[node name="GekkoSync" type="GekkoSync" parent="Stage/Goal"]
+properties = PackedStringArray("crates")
+
+[node name="Visual" type="Node2D" parent="Stage/Goal"]
+z_index = -1
+script = ExtResource("block")
+size = Vector2(60, 30)
+color = Color(1, 0.835, 0.31, 0.3)
+
+[node name="Lobby" type="Node" parent="."]
+script = ExtResource("lobby")
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="Menu" type="VBoxContainer" parent="Hud"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -120.0
+offset_top = -110.0
+offset_right = 120.0
+offset_bottom = 110.0
+
+[node name="Title" type="Label" parent="Hud/Menu"]
+layout_mode = 2
+text = "GekkoPhysics Crates"
+horizontal_alignment = 1
+
+[node name="PlayerCount" type="SpinBox" parent="Hud/Menu"]
+layout_mode = 2
+min_value = 1.0
+max_value = 2.0
+value = 2.0
+prefix = "Players"
+
+[node name="Local" type="Button" parent="Hud/Menu"]
+layout_mode = 2
+text = "Local play"
+
+[node name="Host" type="Button" parent="Hud/Menu"]
+layout_mode = 2
+text = "Host"
+
+[node name="Address" type="LineEdit" parent="Hud/Menu"]
+layout_mode = 2
+text = "127.0.0.1"
+placeholder_text = "Host address"
+
+[node name="Join" type="Button" parent="Hud/Menu"]
+layout_mode = 2
+text = "Join"
+
+[node name="Status" type="Label" parent="Hud"]
+offset_left = 40.0
+offset_top = 8.0
+offset_right = 600.0
+offset_bottom = 32.0
+
+[node name="Score" type="Label" parent="Hud"]
+offset_left = 640.0
+offset_top = 8.0
+offset_right = 920.0
+offset_bottom = 32.0
+horizontal_alignment = 2
+
+
+[connection signal="session_starting" from="Session" to="." method="_on_session_starting"]
+[connection signal="session_stopped" from="Session" to="." method="_on_session_stopped"]
+[connection signal="player_disconnected" from="Session" to="." method="_on_player_disconnected"]
+[connection signal="status_changed" from="Lobby" to="." method="_on_lobby_status_changed"]
+[connection signal="mesh_ready" from="Lobby" to="." method="_on_mesh_ready"]
+[connection signal="pressed" from="Hud/Menu/Local" to="." method="_on_local_pressed"]
+[connection signal="pressed" from="Hud/Menu/Host" to="." method="_on_host_pressed"]
+[connection signal="pressed" from="Hud/Menu/Join" to="." method="_on_join_pressed"]
+[connection signal="body_entered" from="Stage/Goal" to="Stage/Goal" method="_on_body_entered"]
+[connection signal="body_exited" from="Stage/Goal" to="Stage/Goal" method="_on_body_exited"]

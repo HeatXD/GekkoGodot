@@ -12,3 +12,4 @@ examples/*/addons/gekkonet/
 .godot-bin/
 *.gen.cpp
 tests/*/addons/gekkonet/
+gen/

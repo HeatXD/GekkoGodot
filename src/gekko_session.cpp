@@ -1192,6 +1192,14 @@ void GekkoSession::advance(int frame,
         }
     }
 
+    refresh_sync_nodes();
+    for (GekkoStateNode* node : state_nodes) {
+        if (node->is_inside_tree()) {
+            node->post_advance();
+        }
+    }
+
+    refresh_sync_nodes();
     for (GekkoSmoothing* smoothing : smoothing_nodes) {
         smoothing->record(frame);
     }
@@ -1475,6 +1483,20 @@ void GekkoSession::write_state(int frame) {
 }
 
 void GekkoSession::read_state(const uint8_t* body, uint32_t length) {
+    refresh_sync_nodes();
+    for (GekkoStateNode* node : state_nodes) {
+        node->pre_load();
+    }
+
+    read_nodes(body, length);
+
+    refresh_sync_nodes();
+    for (GekkoStateNode* node : state_nodes) {
+        node->post_load();
+    }
+}
+
+void GekkoSession::read_nodes(const uint8_t* body, uint32_t length) {
     StateReader reader(body, length);
     random.set_state(reader.read_u64());
 

@@ -1,0 +1,622 @@
+[gd_scene load_steps=68 format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="main"]
+[ext_resource type="GekkoInputSchema" path="res://input_schema.tres" id="schema"]
+[ext_resource type="Script" path="res://arena.gd" id="arena"]
+[ext_resource type="Script" path="res://lobby.gd" id="lobby"]
+[ext_resource type="Script" path="res://hammer.gd" id="hammer"]
+[ext_resource type="Script" path="res://ferry.gd" id="ferry"]
+[ext_resource type="Script" path="res://gate.gd" id="gate"]
+[ext_resource type="Script" path="res://plate.gd" id="plate"]
+[ext_resource type="Script" path="res://laser.gd" id="laser"]
+[ext_resource type="PackedScene" path="res://crate.tscn" id="crate"]
+[ext_resource type="PackedScene" path="res://ball.tscn" id="ball"]
+[ext_resource type="PackedScene" path="res://pill.tscn" id="pill"]
+[ext_resource type="PackedScene" path="res://dumbbell.tscn" id="dumbbell"]
+[ext_resource type="PackedScene" path="res://l_block.tscn" id="l_block"]
+[ext_resource type="PackedScene" path="res://table.tscn" id="table"]
+
+[sub_resource type="Environment" id="Environment"]
+background_mode = 1
+background_color = Color(0.11, 0.13, 0.17, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.75, 0.8, 0.9, 1)
+ambient_light_energy = 0.55
+tonemap_mode = 2
+ssao_enabled = true
+glow_enabled = true
+
+[sub_resource type="StandardMaterial3D" id="FloorMaterial"]
+albedo_color = Color(0.34, 0.38, 0.45, 1)
+
+[sub_resource type="StandardMaterial3D" id="WallMaterial"]
+albedo_color = Color(0.23, 0.26, 0.32, 1)
+
+[sub_resource type="StandardMaterial3D" id="LedgeMaterial"]
+albedo_color = Color(0.42, 0.46, 0.54, 1)
+
+[sub_resource type="StandardMaterial3D" id="GlassMaterial"]
+transparency = 1
+albedo_color = Color(0.35, 0.6, 1, 0.22)
+
+[sub_resource type="StandardMaterial3D" id="RailMaterial"]
+transparency = 1
+albedo_color = Color(1, 0.6, 0.2, 0.4)
+
+[sub_resource type="StandardMaterial3D" id="BarsMaterial"]
+albedo_color = Color(1, 0.83, 0.3, 1)
+
+[sub_resource type="StandardMaterial3D" id="BarsOpenMaterial"]
+transparency = 1
+albedo_color = Color(0.6, 0.6, 0.6, 0.18)
+
+[sub_resource type="StandardMaterial3D" id="DangerMaterial"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(1, 0.25, 0.25, 0.16)
+
+[sub_resource type="StandardMaterial3D" id="HeadMaterial"]
+albedo_color = Color(0.3, 0.3, 0.36, 1)
+
+[sub_resource type="StandardMaterial3D" id="ArmMaterial"]
+albedo_color = Color(0.55, 0.57, 0.62, 1)
+
+[sub_resource type="StandardMaterial3D" id="GoalMaterial"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(1, 0.84, 0.31, 0.25)
+
+[sub_resource type="StandardMaterial3D" id="PlateMaterial"]
+albedo_color = Color(0.45, 0.4, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="PlatePressedMaterial"]
+albedo_color = Color(1, 0.84, 0.31, 1)
+emission_enabled = true
+emission = Color(1, 0.7, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="BeamMaterial"]
+shading_mode = 0
+albedo_color = Color(1, 0.15, 0.15, 1)
+
+[sub_resource type="StandardMaterial3D" id="FerryMaterial"]
+albedo_color = Color(0.2, 0.7, 0.65, 1)
+
+[sub_resource type="GekkoBoxShape3D" id="FloorShape"]
+size = Vector3(17, 1, 13)
+
+[sub_resource type="BoxMesh" id="FloorMesh"]
+size = Vector3(17, 1, 13)
+
+[sub_resource type="GekkoBoxShape3D" id="SideWallShape"]
+size = Vector3(0.5, 1.4, 13)
+
+[sub_resource type="BoxMesh" id="SideWallMesh"]
+size = Vector3(0.5, 1.4, 13)
+
+[sub_resource type="GekkoBoxShape3D" id="BackWallShape"]
+size = Vector3(17, 2.4, 0.5)
+
+[sub_resource type="BoxMesh" id="BackWallMesh"]
+size = Vector3(17, 2.4, 0.5)
+
+[sub_resource type="GekkoBoxShape3D" id="FrontWallShape"]
+size = Vector3(6, 1.4, 0.5)
+
+[sub_resource type="BoxMesh" id="FrontWallMesh"]
+size = Vector3(6, 1.4, 0.5)
+
+[sub_resource type="GekkoBoxShape3D" id="LedgeShape"]
+size = Vector3(5, 1.5, 3)
+
+[sub_resource type="BoxMesh" id="LedgeMesh"]
+size = Vector3(5, 1.5, 3)
+
+[sub_resource type="GekkoBoxShape3D" id="RailFrontShape"]
+size = Vector3(1, 0.8, 0.15)
+
+[sub_resource type="BoxMesh" id="RailFrontMesh"]
+size = Vector3(1, 0.8, 0.15)
+
+[sub_resource type="GekkoBoxShape3D" id="RailSideShape"]
+size = Vector3(0.15, 0.8, 3)
+
+[sub_resource type="BoxMesh" id="RailSideMesh"]
+size = Vector3(0.15, 0.8, 3)
+
+[sub_resource type="GekkoBoxShape3D" id="RampShape"]
+size = Vector3(3, 0.4, 4.5)
+
+[sub_resource type="BoxMesh" id="RampMesh"]
+size = Vector3(3, 0.4, 4.5)
+
+[sub_resource type="GekkoCapsuleShape3D" id="PillarShape"]
+radius = 0.3
+height = 2.0
+
+[sub_resource type="CapsuleMesh" id="PillarMesh"]
+radius = 0.3
+height = 2.0
+
+[sub_resource type="GekkoSphereShape3D" id="HeadShape"]
+radius = 0.6
+
+[sub_resource type="SphereMesh" id="HeadMesh"]
+radius = 0.6
+height = 1.2
+
+[sub_resource type="GekkoSphereShape3D" id="DangerShape"]
+radius = 1.2
+
+[sub_resource type="SphereMesh" id="DangerMesh"]
+radius = 1.2
+height = 2.4
+
+[sub_resource type="BoxMesh" id="ArmMesh"]
+size = Vector3(0.16, 0.16, 1)
+
+[sub_resource type="GekkoBoxShape3D" id="FerryShape"]
+size = Vector3(2, 0.4, 2)
+
+[sub_resource type="BoxMesh" id="FerryMesh"]
+size = Vector3(2, 0.4, 2)
+
+[sub_resource type="GekkoBoxShape3D" id="PlateShape"]
+size = Vector3(1.5, 0.6, 1.5)
+
+[sub_resource type="BoxMesh" id="PlateMesh"]
+size = Vector3(1.5, 0.06, 1.5)
+
+[sub_resource type="GekkoCapsuleShape3D" id="BarShape"]
+radius = 0.15
+height = 5.0
+
+[sub_resource type="CapsuleMesh" id="BarMesh"]
+radius = 0.15
+height = 5.0
+
+[sub_resource type="GekkoBoxShape3D" id="GlassShape"]
+size = Vector3(5, 2.4, 0.1)
+
+[sub_resource type="BoxMesh" id="GlassMesh"]
+size = Vector3(5, 2.4, 0.1)
+
+[sub_resource type="GekkoBoxShape3D" id="GoalShape"]
+size = Vector3(5, 2, 2.5)
+
+[sub_resource type="BoxMesh" id="GoalMesh"]
+size = Vector3(5, 2, 2.5)
+
+[sub_resource type="GekkoBoxShape3D" id="EmitterShape"]
+size = Vector3(0.3, 0.3, 0.3)
+
+[sub_resource type="BoxMesh" id="EmitterMesh"]
+size = Vector3(0.3, 0.3, 0.3)
+
+[sub_resource type="BoxMesh" id="BeamMesh"]
+size = Vector3(1, 0.05, 0.05)
+
+[node name="Main" type="Node3D"]
+script = ExtResource("main")
+
+[node name="Session" type="GekkoSession" parent="."]
+input_schema = ExtResource("schema")
+local_action_prefixes = PackedStringArray("p1_", "p2_", "p3_", "p4_")
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.766044, 0.642788, 0, -0.642788, 0.766044, 0, 12, 14.5)
+fov = 45.0
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 10, 0)
+light_energy = 1.1
+shadow_enabled = true
+
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment")
+
+[node name="Arena" type="GekkoPhysicsWorld3D" parent="."]
+gravity = Vector3(0, -20, 0)
+script = ExtResource("arena")
+
+[node name="GekkoSync" type="GekkoSync" parent="Arena"]
+properties = PackedStringArray("scores")
+
+[node name="Floor" type="GekkoBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+type = 0
+
+[node name="Collider" type="GekkoCollider3D" parent="Arena/Floor"]
+shape = SubResource("FloorShape")
+
+[node name="Visual" type="MeshInstance3D" parent="Arena/Floor"]
+mesh = SubResource("FloorMesh")
+surface_material_override/0 = SubResource("FloorMaterial")
+
+[node name="LeftWall" type="GekkoBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.25, 0.7, 0)
+type = 0
+
+[node name="Collider" type="GekkoCollider3D" parent="Arena/LeftWall"]
+shape = SubResource("SideWallShape")
+
+[node name="Visual" type="MeshInstance3D" parent="Arena/LeftWall"]
+mesh = SubResource("SideWallMesh")
+surface_material_override/0 = SubResource("WallMaterial")
+
+[node name="RightWall" type="GekkoBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.25, 0.7, 0)
+type = 0
+
+[node name="Collider" type="GekkoCollider3D" parent="Arena/RightWall"]
+shape = SubResource("SideWallShape")
+
+[node name="Visual" type="MeshInstance3D" parent="Arena/RightWall"]
+mesh = SubResource("SideWallMesh")
+surface_material_override/0 = SubResource("WallMaterial")
+
+[node name="BackWall" type="GekkoBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, -6.25)
+type = 0
+
+[node name="Collider" type="GekkoCollider3D" parent="Arena/BackWall"]
+shape = SubResource("BackWallShape")
+
+[node name="Visual" type="MeshInstance3D" parent="Arena/BackWall"]
+mesh = SubResource("BackWallMesh")
+surface_material_override/0 = SubResource("WallMaterial")
+
+[node name="FrontWall" type="GekkoBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 6.25)
+type = 0
+
+[node name="Left" type="GekkoCollider3D" parent="Arena/FrontWall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 0, 0)
+shape = SubResource("FrontWallShape")
+
+[node name="Right" type="GekkoCollider3D" parent="Arena/FrontWall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 0, 0)
+shape = SubResource("FrontWallShape")
+
+[node name="LeftVisual" type="MeshInstance3D" parent="Arena/FrontWall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 0, 0)
+mesh = SubResource("FrontWallMesh")
+surface_material_override/0 = SubResource("WallMaterial")
+
+[node name="RightVisual" type="MeshInstance3D" parent="Arena/FrontWall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 0, 0)
+mesh = SubResource("FrontWallMesh")
+surface_material_override/0 = SubResource("WallMaterial")
+
+[node name="Ledge" type="GekkoBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 0.75, -4.5)
+type = 0
+
+[node name="Collider" type="GekkoCollider3D" parent="Arena/Ledge"]
+shape = SubResource("LedgeShape")
+
+[node name="Visual" type="MeshInstance3D" parent="Arena/Ledge"]
+mesh = SubResource("LedgeMesh")
+surface_material_override/0 = SubResource("LedgeMaterial")
+
+[node name="Rail" type="GekkoColliderGroup3D" parent="Arena/Ledge"]
+collision_layer = 32
+collision_mask = 4
+
+[node name="FrontLeft" type="GekkoCollider3D" parent="Arena/Ledge/Rail"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1.15, 1.425)
+shape = SubResource("RailFrontShape")
+
+[node name="FrontRight" type="GekkoCollider3D" parent="Arena/Ledge/Rail"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.15, 1.425)
+shape = SubResource("RailFrontShape")
+
+[node name="Side" type="GekkoCollider3D" parent="Arena/Ledge/Rail"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.425, 1.15, 0)
+shape = SubResource("RailSideShape")
+
+[node name="RailFrontLeft" type="MeshInstance3D" parent="Arena/Ledge"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1.15, 1.425)
+mesh = SubResource("RailFrontMesh")
+surface_material_override/0 = SubResource("RailMaterial")
+
+[node name="RailFrontRight" type="MeshInstance3D" parent="Arena/Ledge"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1.15, 1.425)
+mesh = SubResource("RailFrontMesh")
+surface_material_override/0 = SubResource("RailMaterial")
+
+[node name="RailSide" type="MeshInstance3D" parent="Arena/Ledge"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.425, 1.15, 0)
+mesh = SubResource("RailSideMesh")
+surface_material_override/0 = SubResource("RailMaterial")
+
+[node name="Ramp" type="GekkoBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 0.939693, 0.34202, 0, -0.34202, 0.939693, -5.5, 0.5425, -0.954)
+type = 0
+
+[node name="Collider" type="GekkoCollider3D" parent="Arena/Ramp"]
+shape = SubResource("RampShape")
+
+[node name="Visual" type="MeshInstance3D" parent="Arena/Ramp"]
+mesh = SubResource("RampMesh")
+surface_material_override/0 = SubResource("LedgeMaterial")
+
+[node name="Pillar" type="GekkoBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 1, 0.5)
+type = 0
+
+[node name="Collider" type="GekkoCollider3D" parent="Arena/Pillar"]
+shape = SubResource("PillarShape")
+
+[node name="Visual" type="MeshInstance3D" parent="Arena/Pillar"]
+mesh = SubResource("PillarMesh")
+surface_material_override/0 = SubResource("HeadMaterial")
+
+[node name="Hammer" type="GekkoBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.0, 0.625, 0.5)
+type = 1
+manual = true
+script = ExtResource("hammer")
+
+[node name="Head" type="GekkoColliderGroup3D" parent="Arena/Hammer"]
+collision_mask = 6
+
+[node name="Collider" type="GekkoCollider3D" parent="Arena/Hammer/Head"]
+shape = SubResource("HeadShape")
+
+[node name="Danger" type="GekkoColliderGroup3D" parent="Arena/Hammer"]
+trigger = true
+collision_layer = 0
+collision_mask = 2
+
+[node name="Collider" type="GekkoCollider3D" parent="Arena/Hammer/Danger"]
+shape = SubResource("DangerShape")
+
+[node name="GekkoSync" type="GekkoSync" parent="Arena/Hammer"]
+
+[node name="Visual" type="Node3D" parent="Arena/Hammer"]
+
+[node name="Head" type="MeshInstance3D" parent="Arena/Hammer/Visual"]
+mesh = SubResource("HeadMesh")
+surface_material_override/0 = SubResource("HeadMaterial")
+
+[node name="Danger" type="MeshInstance3D" parent="Arena/Hammer/Visual"]
+mesh = SubResource("DangerMesh")
+cast_shadow = 0
+surface_material_override/0 = SubResource("DangerMaterial")
+
+[node name="Arm" type="MeshInstance3D" parent="Arena/Hammer"]
+mesh = SubResource("ArmMesh")
+top_level = true
+surface_material_override/0 = SubResource("ArmMaterial")
+
+[node name="GekkoSmoothing" type="GekkoSmoothing" parent="Arena/Hammer"]
+visual = NodePath("../Visual")
+snap_distance = 2.0
+
+[node name="Ferry" type="GekkoBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.2, -4.5)
+type = 1
+velocity = Vector3i(2048, 0, 0)
+script = ExtResource("ferry")
+
+[node name="Collider" type="GekkoCollider3D" parent="Arena/Ferry"]
+shape = SubResource("FerryShape")
+
+[node name="GekkoSync" type="GekkoSync" parent="Arena/Ferry"]
+
+[node name="Visual" type="Node3D" parent="Arena/Ferry"]
+
+[node name="Mesh" type="MeshInstance3D" parent="Arena/Ferry/Visual"]
+mesh = SubResource("FerryMesh")
+surface_material_override/0 = SubResource("FerryMaterial")
+
+[node name="GekkoSmoothing" type="GekkoSmoothing" parent="Arena/Ferry"]
+visual = NodePath("../Visual")
+snap_distance = 2.0
+
+[node name="Plate" type="GekkoArea3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.75, 0.3, 2.75)
+collision_layer = 8
+collision_mask = 6
+script = ExtResource("plate")
+idle_material = SubResource("PlateMaterial")
+pressed_material = SubResource("PlatePressedMaterial")
+
+[node name="Collider" type="GekkoCollider3D" parent="Arena/Plate"]
+shape = SubResource("PlateShape")
+
+[node name="Visual" type="MeshInstance3D" parent="Arena/Plate"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.27, 0)
+mesh = SubResource("PlateMesh")
+surface_material_override/0 = SubResource("PlateMaterial")
+
+[node name="Gate" type="GekkoBody3D" parent="Arena" node_paths=PackedStringArray("plate")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6.25)
+type = 0
+script = ExtResource("gate")
+plate = NodePath("../Plate")
+closed_material = SubResource("BarsMaterial")
+open_material = SubResource("BarsOpenMaterial")
+
+[node name="Bars" type="GekkoColliderGroup3D" parent="Arena/Gate" groups=["toggled"]]
+
+[node name="BarsVisual" type="Node3D" parent="Arena/Gate"]
+
+[node name="Bar1" type="GekkoCollider3D" parent="Arena/Gate/Bars"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0.2, 0)
+shape = SubResource("BarShape")
+
+[node name="Bar1" type="MeshInstance3D" parent="Arena/Gate/BarsVisual"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0.2, 0)
+mesh = SubResource("BarMesh")
+surface_material_override/0 = SubResource("BarsMaterial")
+
+[node name="Bar2" type="GekkoCollider3D" parent="Arena/Gate/Bars"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0.55, 0)
+shape = SubResource("BarShape")
+
+[node name="Bar2" type="MeshInstance3D" parent="Arena/Gate/BarsVisual"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0.55, 0)
+mesh = SubResource("BarMesh")
+surface_material_override/0 = SubResource("BarsMaterial")
+
+[node name="Bar3" type="GekkoCollider3D" parent="Arena/Gate/Bars"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("BarShape")
+
+[node name="Bar3" type="MeshInstance3D" parent="Arena/Gate/BarsVisual"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0.9, 0)
+mesh = SubResource("BarMesh")
+surface_material_override/0 = SubResource("BarsMaterial")
+
+[node name="Glass" type="GekkoColliderGroup3D" parent="Arena/Gate"]
+collision_layer = 16
+collision_mask = 2
+
+[node name="Collider" type="GekkoCollider3D" parent="Arena/Gate/Glass"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0.3)
+shape = SubResource("GlassShape")
+
+[node name="GlassVisual" type="MeshInstance3D" parent="Arena/Gate"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0.3)
+mesh = SubResource("GlassMesh")
+surface_material_override/0 = SubResource("GlassMaterial")
+
+[node name="GekkoSync" type="GekkoSync" parent="Arena/Gate"]
+properties = PackedStringArray("open_ticks")
+
+[node name="Goal" type="GekkoArea3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 7.75)
+collision_layer = 8
+collision_mask = 4
+
+[node name="Collider" type="GekkoCollider3D" parent="Arena/Goal"]
+shape = SubResource("GoalShape")
+
+[node name="Visual" type="MeshInstance3D" parent="Arena/Goal"]
+mesh = SubResource("GoalMesh")
+cast_shadow = 0
+surface_material_override/0 = SubResource("GoalMaterial")
+
+[node name="Laser" type="GekkoBody3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.85, 0.35, -2.25)
+type = 0
+script = ExtResource("laser")
+
+[node name="Collider" type="GekkoCollider3D" parent="Arena/Laser"]
+shape = SubResource("EmitterShape")
+
+[node name="Visual" type="MeshInstance3D" parent="Arena/Laser"]
+mesh = SubResource("EmitterMesh")
+surface_material_override/0 = SubResource("HeadMaterial")
+
+[node name="Beam" type="MeshInstance3D" parent="Arena/Laser"]
+mesh = SubResource("BeamMesh")
+layers = 4
+cast_shadow = 0
+surface_material_override/0 = SubResource("BeamMaterial")
+
+[node name="GekkoSync" type="GekkoSync" parent="Arena/Laser"]
+properties = PackedStringArray("reach")
+
+[node name="CrateA" parent="Arena" instance=ExtResource("crate")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.25, 0.4, -1.75)
+
+[node name="CrateB" parent="Arena" instance=ExtResource("crate")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.25, 0.4, -1.75)
+
+[node name="BallA" parent="Arena" instance=ExtResource("ball")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 0.45, 3.25)
+
+[node name="BallB" parent="Arena" instance=ExtResource("ball")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 0.45, 5.5)
+
+[node name="Pill" parent="Arena" instance=ExtResource("pill")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0.7, 3)
+
+[node name="LBlock" parent="Arena" instance=ExtResource("l_block")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0.25, 3.75)
+
+[node name="Dumbbell" parent="Arena" instance=ExtResource("dumbbell")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 1.85, -5)
+
+[node name="Table" parent="Arena" instance=ExtResource("table")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.25, 1.5, -4.75)
+
+[node name="Lobby" type="Node" parent="."]
+script = ExtResource("lobby")
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="Menu" type="VBoxContainer" parent="Hud"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -120.0
+offset_top = -110.0
+offset_right = 120.0
+offset_bottom = 110.0
+
+[node name="Title" type="Label" parent="Hud/Menu"]
+layout_mode = 2
+text = "GekkoPhysics 3D"
+horizontal_alignment = 1
+
+[node name="PlayerCount" type="SpinBox" parent="Hud/Menu"]
+layout_mode = 2
+min_value = 1.0
+max_value = 4.0
+value = 2.0
+prefix = "Players"
+
+[node name="Local" type="Button" parent="Hud/Menu"]
+layout_mode = 2
+text = "Local play"
+
+[node name="Host" type="Button" parent="Hud/Menu"]
+layout_mode = 2
+text = "Host"
+
+[node name="Address" type="LineEdit" parent="Hud/Menu"]
+layout_mode = 2
+text = "127.0.0.1"
+placeholder_text = "Host address"
+
+[node name="Join" type="Button" parent="Hud/Menu"]
+layout_mode = 2
+text = "Join"
+
+[node name="Status" type="Label" parent="Hud"]
+offset_left = 16.0
+offset_top = 500.0
+offset_right = 944.0
+offset_bottom = 524.0
+
+[node name="Help" type="Label" parent="Hud"]
+offset_left = 16.0
+offset_top = 500.0
+offset_right = 944.0
+offset_bottom = 524.0
+text = "Tab: mesh or collision view"
+horizontal_alignment = 2
+
+[node name="Scoreboard" type="Label" parent="Hud"]
+offset_left = 16.0
+offset_top = 12.0
+offset_right = 944.0
+offset_bottom = 36.0
+horizontal_alignment = 1
+
+
+[connection signal="session_starting" from="Session" to="." method="_on_session_starting"]
+[connection signal="session_stopped" from="Session" to="." method="_on_session_stopped"]
+[connection signal="player_disconnected" from="Session" to="." method="_on_player_disconnected"]
+[connection signal="status_changed" from="Lobby" to="." method="_on_lobby_status_changed"]
+[connection signal="mesh_ready" from="Lobby" to="." method="_on_mesh_ready"]
+[connection signal="pressed" from="Hud/Menu/Local" to="." method="_on_local_pressed"]
+[connection signal="pressed" from="Hud/Menu/Host" to="." method="_on_host_pressed"]
+[connection signal="pressed" from="Hud/Menu/Join" to="." method="_on_join_pressed"]
+[connection signal="body_entered" from="Arena/Goal" to="Arena" method="_on_goal_body_entered"]
+[connection signal="body_entered" from="Arena/Hammer/Danger" to="Arena/Hammer" method="_on_danger_body_entered"]
