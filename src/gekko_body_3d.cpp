@@ -450,7 +450,8 @@ Ref<GekkoShape3D> GekkoCollider3D::get_shape() const {
 
 void GekkoCollider3D::set_disabled(bool value) {
     disabled = value;
-    shape_changed();
+    redraw();
+    collider_changed(this);
 }
 
 bool GekkoCollider3D::is_disabled() const {
@@ -463,7 +464,7 @@ bool GekkoCollider3D::is_drawn_disabled() const {
 
 void GekkoCollider3D::redraw() {
     update_gizmos();
-    update_debug_mesh();
+    update_debug_visibility();
 }
 
 bool GekkoCollider3D::describe(ShapeDef& described) const {
@@ -489,9 +490,15 @@ void GekkoCollider3D::update_debug_mesh() {
         return;
     }
 
-    debug_mesh->set_visible(shape.is_valid() && !is_drawn_disabled());
+    update_debug_visibility();
     if (shape.is_valid()) {
         debug_mesh->set_mesh(shape->debug_shape()->get_debug_mesh());
+    }
+}
+
+void GekkoCollider3D::update_debug_visibility() {
+    if (debug_mesh) {
+        debug_mesh->set_visible(shape.is_valid() && !is_drawn_disabled());
     }
 }
 

@@ -136,6 +136,7 @@ class GekkoCollider3D : public Node3D, public ColliderLink {
   private:
     void shape_changed();
     void update_debug_mesh();
+    void update_debug_visibility();
 
     Ref<GekkoShape3D> shape;
     bool disabled = false;
