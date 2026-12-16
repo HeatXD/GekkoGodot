@@ -20,6 +20,8 @@ const LAYER_COLORS := {
 }
 
 var collision_view := false
+var warmup_frames := 2
+var shapes := {}
 var shape_materials := {}
 
 @onready var session: GekkoSession = $Session
@@ -34,7 +36,14 @@ var shape_materials := {}
 
 
 func _init() -> void:
-	Engine.get_main_loop().debug_collisions_hint = true
+	var tree: SceneTree = Engine.get_main_loop()
+	tree.debug_collisions_hint = true
+	tree.node_added.connect(_on_node_added)
+
+
+func _on_node_added(node: Node) -> void:
+	if node is MeshInstance3D and node.get_parent() is GekkoCollider3D:
+		shapes[node] = null
 
 
 func _ready() -> void:
@@ -98,22 +107,36 @@ func _process(_delta: float) -> void:
 		scores.append("P%d %d" % [index + 1, arena.scores[index]])
 	scoreboard.text = "   ".join(scores)
 
-	camera.cull_mask = COLLISION_VIEW if collision_view else MESH_VIEW
-	for collider in arena.find_children("*", "GekkoCollider3D", true, false):
-		for shape in collider.get_children(true):
-			if shape is MeshInstance3D:
-				shape.layers = SHAPE_LAYER
-				shape.visible = true
-				paint(shape, collider)
+	if warmup_frames > 0:
+		warmup_frames -= 1
+		camera.cull_mask = MESH_VIEW | COLLISION_VIEW
+	else:
+		camera.cull_mask = COLLISION_VIEW if collision_view else MESH_VIEW
+
+	for shape: Object in shapes.keys():
+		if not is_instance_valid(shape):
+			shapes.erase(shape)
+			continue
+		var disabled := is_disabled(shape.get_parent())
+		if shapes[shape] != disabled or not shape.visible:
+			shapes[shape] = disabled
+			paint(shape, shape.get_parent(), disabled)
 
 
-func paint(shape: MeshInstance3D, collider: GekkoCollider3D) -> void:
+func is_disabled(collider: GekkoCollider3D) -> bool:
+	var group := collider.get_parent() as GekkoColliderGroup3D
+	return collider.disabled or group != null and group.disabled
+
+
+func paint(shape: MeshInstance3D, collider: GekkoCollider3D, disabled: bool) -> void:
 	var holder := collider.get_parent()
 	var group := holder as GekkoColliderGroup3D
 	var color := role_color(holder).lightened(collider.get_index() % 3 * PART_SHADE)
 	var fill := SOLID_FILL
 	var outline := 1.0
-	if collider.disabled or group and group.disabled:
+	shape.layers = SHAPE_LAYER
+	shape.visible = true
+	if disabled:
 		color = DISABLED_COLOR
 		fill = SENSOR_FILL
 		outline = color.a
