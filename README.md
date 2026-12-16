@@ -42,6 +42,12 @@ Open any folder in Godot and press play. Pick the player count, then play locall
 
 `examples/physics` is a small platformer on GekkoPhysics. Push the crates into the goal. Player 1 uses WASD, player 2 the arrow keys.
 
+### Playground, 1 to 4 players
+
+`examples/physics_3d` shows every GekkoPhysics 3D shape and collider groups. Push the shapes through the gate; the plate opens it. Tab shows the collision shapes. Players 3 and 4 use IJKL and the numpad.
+
+![Four player playground](https://raw.githubusercontent.com/HeatXD/GekkoGodot/main/docs/playground.png)
+
 Every player can also use the gamepad with their number.
 
 ## License

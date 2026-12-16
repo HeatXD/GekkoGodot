@@ -35,7 +35,7 @@ Match
         └── GekkoCollider2D
 ```
 
-`examples/physics` is a small platformer: push the crates into the goal.
+`examples/physics` is a small platformer: push the crates into the goal. `examples/physics_3d` uses every 3D shape, compound bodies, trigger, filtered and toggled groups, kinematic bodies and raycasts.
 
 ## 2. Values
 
