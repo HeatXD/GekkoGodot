@@ -1,0 +1,62 @@
+config_version=5
+
+[application]
+
+config/name="GekkoPhysics 3D Playground"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.8")
+
+[display]
+
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/stretch/mode="canvas_items"
+
+[input]
+
+p1_left={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":65), Object(InputEventJoypadMotion,"device":0,"axis":0,"axis_value":-1.0)]}
+p1_right={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":68), Object(InputEventJoypadMotion,"device":0,"axis":0,"axis_value":1.0)]}
+p1_forward={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":87), Object(InputEventJoypadMotion,"device":0,"axis":1,"axis_value":-1.0)]}
+p1_back={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":83), Object(InputEventJoypadMotion,"device":0,"axis":1,"axis_value":1.0)]}
+p1_jump={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":32), Object(InputEventJoypadButton,"device":0,"button_index":0)]}
+p2_left={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":4194319), Object(InputEventJoypadMotion,"device":1,"axis":0,"axis_value":-1.0)]}
+p2_right={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":4194321), Object(InputEventJoypadMotion,"device":1,"axis":0,"axis_value":1.0)]}
+p2_forward={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":4194320), Object(InputEventJoypadMotion,"device":1,"axis":1,"axis_value":-1.0)]}
+p2_back={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":4194322), Object(InputEventJoypadMotion,"device":1,"axis":1,"axis_value":1.0)]}
+p2_jump={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":4194309), Object(InputEventJoypadButton,"device":1,"button_index":0)]}
+p3_left={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":74), Object(InputEventJoypadMotion,"device":2,"axis":0,"axis_value":-1.0)]}
+p3_right={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":76), Object(InputEventJoypadMotion,"device":2,"axis":0,"axis_value":1.0)]}
+p3_forward={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":73), Object(InputEventJoypadMotion,"device":2,"axis":1,"axis_value":-1.0)]}
+p3_back={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":75), Object(InputEventJoypadMotion,"device":2,"axis":1,"axis_value":1.0)]}
+p3_jump={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":85), Object(InputEventJoypadButton,"device":2,"button_index":0)]}
+p4_left={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":4194442), Object(InputEventJoypadMotion,"device":3,"axis":0,"axis_value":-1.0)]}
+p4_right={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":4194444), Object(InputEventJoypadMotion,"device":3,"axis":0,"axis_value":1.0)]}
+p4_forward={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":4194446), Object(InputEventJoypadMotion,"device":3,"axis":1,"axis_value":-1.0)]}
+p4_back={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":4194440), Object(InputEventJoypadMotion,"device":3,"axis":1,"axis_value":1.0)]}
+p4_jump={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":4194438), Object(InputEventJoypadButton,"device":3,"button_index":0)]}
+toggle_view={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":4194306), Object(InputEventJoypadButton,"device":-1,"button_index":4)]}
+
+[layer_names]
+
+3d_physics/layer_1="world"
+3d_physics/layer_2="players"
+3d_physics/layer_3="props"
+3d_physics/layer_4="sensors"
+3d_physics/layer_5="player_walls"
+3d_physics/layer_6="prop_walls"
+
+[physics]
+
+common/physics_ticks_per_second=60
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/gekkonet/plugin.cfg")
+
+[gekko]
+
+debug/overlay=true
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=2
