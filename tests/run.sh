@@ -115,6 +115,11 @@ check "3d online 8 players" online "$root/examples/3d" "$match" "host 8 900" \
 check "physics local 2 players" single "$root/examples/physics" -s "$match" -- local 2 900
 check "physics online 2 players" online "$root/examples/physics" "$match" "host 2 900" "join 2 900"
 
+check "physics 3d local 4 players" single "$root/examples/physics_3d" -s "$match" -- local 4 900
+check "physics 3d online 4 players" online "$root/examples/physics_3d" "$match" "host 4 900" "join 4 900" "join 4 900" "join 4 900"
+check "physics 3d online 4 players with 300 ms ping" online "$root/examples/physics_3d" "$match" \
+    "host 4 900 150" "join 4 900 150" "join 4 900 150" "join 4 900 150"
+
 rm -rf "$logs"
 echo "$failures failed"
 [ "$failures" -eq 0 ]
