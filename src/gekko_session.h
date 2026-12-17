@@ -76,6 +76,12 @@ class GekkoSession : public Node {
     Ref<GekkoTransport> get_transport() const;
     void set_replay_data(const Variant& value);
     Variant get_replay_data() const;
+    void set_rewind_limit(int value);
+    int get_rewind_limit() const;
+    void set_rewind_interval(int value);
+    int get_rewind_interval() const;
+    void set_playback_speed(double value);
+    double get_playback_speed() const;
 
     void start();
     void start_online(const PackedInt32Array& player_peer_ids = PackedInt32Array());
@@ -84,6 +90,8 @@ class GekkoSession : public Node {
     void stop();
     bool disconnect_player(int handle);
     String save_replay();
+    bool seek(int to_tick);
+    Vector2i get_playback_range() const;
 
     bool is_running() const;
     Mode get_mode() const;
@@ -135,6 +143,10 @@ class GekkoSession : public Node {
     double tick_length() const;
     void run_clock(double elapsed);
     void run_tick();
+    bool is_catching_up() const;
+    bool is_playback() const;
+    void enable_rewind();
+    void apply_playback_speed();
     void dilate_time();
     void add_local_inputs();
     void handle_game_events();
@@ -163,6 +175,10 @@ class GekkoSession : public Node {
     int prediction_window = 8;
     int max_prediction_window = 8;
     int spectator_delay = 30;
+    int rewind_limit = 0;
+    int rewind_interval = 30;
+    double playback_speed = 1.0;
+    double applied_playback_speed = 1.0;
     bool limited_saving = false;
     bool desync_detection = true;
     int max_state_bytes = 65536;
@@ -197,6 +213,7 @@ class GekkoSession : public Node {
     bool resimulating = false;
     bool started = false;
     bool stalled = false;
+    bool jumped = false;
     int handled_session_events = 0;
     uint64_t last_poll_usec = 0;
     double clock = 0.0;
