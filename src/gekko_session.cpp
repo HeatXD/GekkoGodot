@@ -35,6 +35,8 @@ static const double DILATION_PER_FRAME_AHEAD = 0.01;
 static const double MAX_DILATION = 0.03;
 static const double FRAMES_AHEAD_DEAD_ZONE = 0.5;
 static const int MAX_TICKS_PER_FRAME = 8;
+static const int SPECTATOR_CATCH_UP_TICKS = 8;
+static const double SPECTATOR_CATCH_UP_SPEED = 2.0;
 static const int IDLE_CHECK_SPREAD = 16;
 static const uint64_t MIN_USEC_BETWEEN_POLLS = 2000;
 static const char* REPLAY_DIRECTORY = "user://gekko/replays";
@@ -148,6 +150,30 @@ void GekkoSession::set_spectator_delay(int value) {
 
 int GekkoSession::get_spectator_delay() const {
     return spectator_delay;
+}
+
+void GekkoSession::set_rewind_limit(int value) {
+    rewind_limit = std::max(value, 0);
+}
+
+int GekkoSession::get_rewind_limit() const {
+    return rewind_limit;
+}
+
+void GekkoSession::set_rewind_interval(int value) {
+    rewind_interval = std::max(value, 1);
+}
+
+int GekkoSession::get_rewind_interval() const {
+    return rewind_interval;
+}
+
+void GekkoSession::set_playback_speed(double value) {
+    playback_speed = value;
+}
+
+double GekkoSession::get_playback_speed() const {
+    return playback_speed;
 }
 
 void GekkoSession::set_limited_saving(bool value) {
@@ -328,6 +354,7 @@ void GekkoSession::start_replay(const String& path) {
     }
 
     prepare_simulation(MODE_REPLAY, 0);
+    enable_rewind();
 }
 
 void GekkoSession::stop() {
@@ -349,6 +376,47 @@ bool GekkoSession::disconnect_player(int handle) {
 
     handle_session_events();
     return true;
+}
+
+bool GekkoSession::seek(int to_tick) {
+    return network && is_playback() && gekko_seek(network->get(), to_tick);
+}
+
+Vector2i GekkoSession::get_playback_range() const {
+    int frame = 0;
+    int first = 0;
+    int last = 0;
+    if (!network || !gekko_playback_position(network->get(), &frame, &first, &last)) {
+        return Vector2i(tick, tick);
+    }
+
+    return Vector2i(first, last);
+}
+
+bool GekkoSession::is_playback() const {
+    return mode == MODE_REPLAY || mode == MODE_SPECTATE;
+}
+
+void GekkoSession::enable_rewind() {
+    if (rewind_limit > 0) {
+        gekko_enable_rewind(network->get(), uint32_t(rewind_limit), uint32_t(rewind_interval));
+    }
+}
+
+void GekkoSession::apply_playback_speed() {
+    if (!is_playback()) {
+        return;
+    }
+
+    double speed = playback_speed;
+    if (speed == 1.0 && is_catching_up()) {
+        speed = SPECTATOR_CATCH_UP_SPEED;
+    }
+
+    if (speed != applied_playback_speed) {
+        gekko_set_playback_speed(network->get(), float(speed));
+        applied_playback_speed = speed;
+    }
 }
 
 String GekkoSession::save_replay() {
@@ -552,6 +620,7 @@ void GekkoSession::run_tick() {
     router->poll();
     dilate_time();
     add_local_inputs();
+    apply_playback_speed();
     Stopwatch update;
     handle_game_events();
     performance.record_update(update.elapsed_usec());
@@ -566,6 +635,11 @@ void GekkoSession::run_tick() {
     if (network && tick != shown_tick) {
         emit_signal("ticked", tick);
     }
+}
+
+bool GekkoSession::is_catching_up() const {
+    return mode == MODE_SPECTATE && gekko_spectator_buffered_frames(network->get()) >
+                                        spectator_delay + SPECTATOR_CATCH_UP_TICKS;
 }
 
 void GekkoSession::dilate_time() {
@@ -754,6 +828,10 @@ void GekkoSession::begin(Mode new_mode,
 
     prepare_simulation(new_mode, seed);
     open_match_log(seed, local_peer);
+
+    if (mode == MODE_SPECTATE) {
+        enable_rewind();
+    }
 }
 
 void GekkoSession::prepare_simulation(Mode new_mode, uint64_t seed) {
@@ -771,6 +849,8 @@ void GekkoSession::prepare_simulation(Mode new_mode, uint64_t seed) {
     teleported.clear();
     resimulating = false;
     stalled = false;
+    jumped = false;
+    applied_playback_speed = 1.0;
     started = false;
     clock = 0.0;
     dilation = 0.0;
@@ -999,6 +1079,8 @@ void GekkoSession::handle_game_events() {
     GekkoGameEvent** events = gekko_update_session(network->get(), &count);
     handled_session_events = 0;
     bool advanced = false;
+    bool loaded_last = false;
+    int loaded_frame = tick;
 
     for (int i = 0; i < count; i++) {
         GekkoGameEvent* event = events[i];
@@ -1012,6 +1094,8 @@ void GekkoSession::handle_game_events() {
                     event->data.adv.running_ahead);
             performance.record_tick(stopwatch.elapsed_usec());
             advanced = true;
+            loaded_last = false;
+            jumped = jumped || (is_playback() && event->data.adv.rolling_back);
             break;
         }
         case GekkoSaveEvent: {
@@ -1029,6 +1113,9 @@ void GekkoSession::handle_game_events() {
             Stopwatch stopwatch;
             load(event->data.load.state, event->data.load.state_len);
             performance.record_load(stopwatch.elapsed_usec());
+            loaded_frame = event->data.load.frame;
+            loaded_last = true;
+            jumped = jumped || is_playback();
             break;
         }
         default:
@@ -1038,14 +1125,20 @@ void GekkoSession::handle_game_events() {
 
     resimulating = false;
 
+    if (loaded_last) {
+        tick = loaded_frame;
+    }
+
     if (!started) {
         return;
     }
 
-    if (!advanced && !stalled) {
+    bool moved = advanced || jumped;
+    bool expects_progress = !is_playback() || applied_playback_speed >= 1.0;
+    if (!moved && expects_progress && !stalled) {
         stalled = true;
         emit_signal("stalled");
-    } else if (advanced && stalled) {
+    } else if (moved && stalled) {
         stalled = false;
         emit_signal("resumed");
     }
@@ -1104,6 +1197,10 @@ void GekkoSession::handle_session_events() {
             break;
         }
         case GekkoReplayFinished:
+            if (rewind_limit > 0) {
+                emit_signal("replay_finished");
+                break;
+            }
             stop_with_reason("replay finished");
             return;
         default:
@@ -1219,6 +1316,13 @@ void GekkoSession::present() {
 
     teleported.clear();
     presented_tick = tick;
+
+    if (jumped) {
+        for (GekkoSmoothing* smoothing : smoothing_nodes) {
+            smoothing->reset();
+        }
+        jumped = false;
+    }
 }
 
 bool GekkoSession::save(int frame, uint8_t* state, uint32_t* state_length, uint32_t* checksum) {
@@ -1561,6 +1665,14 @@ void GekkoSession::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_spectator_delay", "ticks"),
                          &GekkoSession::set_spectator_delay);
     ClassDB::bind_method(D_METHOD("get_spectator_delay"), &GekkoSession::get_spectator_delay);
+    ClassDB::bind_method(D_METHOD("set_rewind_limit", "ticks"), &GekkoSession::set_rewind_limit);
+    ClassDB::bind_method(D_METHOD("get_rewind_limit"), &GekkoSession::get_rewind_limit);
+    ClassDB::bind_method(D_METHOD("set_rewind_interval", "ticks"),
+                         &GekkoSession::set_rewind_interval);
+    ClassDB::bind_method(D_METHOD("get_rewind_interval"), &GekkoSession::get_rewind_interval);
+    ClassDB::bind_method(D_METHOD("set_playback_speed", "speed"),
+                         &GekkoSession::set_playback_speed);
+    ClassDB::bind_method(D_METHOD("get_playback_speed"), &GekkoSession::get_playback_speed);
     ClassDB::bind_method(D_METHOD("set_limited_saving", "enabled"),
                          &GekkoSession::set_limited_saving);
     ClassDB::bind_method(D_METHOD("is_limited_saving"), &GekkoSession::is_limited_saving);
@@ -1592,6 +1704,8 @@ void GekkoSession::_bind_methods() {
     ClassDB::bind_method(D_METHOD("stop"), &GekkoSession::stop);
     ClassDB::bind_method(D_METHOD("disconnect_player", "handle"), &GekkoSession::disconnect_player);
     ClassDB::bind_method(D_METHOD("save_replay"), &GekkoSession::save_replay);
+    ClassDB::bind_method(D_METHOD("seek", "tick"), &GekkoSession::seek);
+    ClassDB::bind_method(D_METHOD("get_playback_range"), &GekkoSession::get_playback_range);
     ClassDB::bind_method(D_METHOD("set_replay_data", "data"), &GekkoSession::set_replay_data);
     ClassDB::bind_method(D_METHOD("get_replay_data"), &GekkoSession::get_replay_data);
     ClassDB::bind_method(D_METHOD("is_running"), &GekkoSession::is_running);
@@ -1636,6 +1750,22 @@ void GekkoSession::_bind_methods() {
         PropertyInfo(Variant::INT, "spectator_delay", PROPERTY_HINT_RANGE, "0,600,1,suffix:ticks"),
         "set_spectator_delay",
         "get_spectator_delay");
+    ADD_PROPERTY(
+        PropertyInfo(
+            Variant::INT, "rewind_limit", PROPERTY_HINT_RANGE, "0,36000,1,or_greater,suffix:ticks"),
+        "set_rewind_limit",
+        "get_rewind_limit");
+    ADD_PROPERTY(PropertyInfo(Variant::INT,
+                              "rewind_interval",
+                              PROPERTY_HINT_RANGE,
+                              "1,600,1,or_greater,suffix:ticks"),
+                 "set_rewind_interval",
+                 "get_rewind_interval");
+    ADD_PROPERTY(
+        PropertyInfo(
+            Variant::FLOAT, "playback_speed", PROPERTY_HINT_RANGE, "-4,4,0.05,or_greater,or_less"),
+        "set_playback_speed",
+        "get_playback_speed");
     ADD_PROPERTY(
         PropertyInfo(Variant::BOOL, "limited_saving"), "set_limited_saving", "is_limited_saving");
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "desync_detection"),
@@ -1689,6 +1819,7 @@ void GekkoSession::_bind_methods() {
     ADD_SIGNAL(MethodInfo("spectator_resumed"));
     ADD_SIGNAL(MethodInfo("desync_detected", PropertyInfo(Variant::DICTIONARY, "report")));
     ADD_SIGNAL(MethodInfo("replay_saved", PropertyInfo(Variant::STRING, "path")));
+    ADD_SIGNAL(MethodInfo("replay_finished"));
 }
 
 } // namespace godot
