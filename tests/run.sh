@@ -104,6 +104,7 @@ check "smoke online kick" online "$smoke" res://online_test.gd "--host --kick" "
 check "smoke online desync" online "$smoke" res://online_desync_test.gd "--host" ""
 check "smoke match log finds the desync" single "$smoke" -s res://match_log_check.gd
 check "smoke spectator" online "$smoke" res://spectator_test.gd "--host" "" "--spectator"
+check "smoke spectator playback" online "$smoke" res://spectator_playback_test.gd "--host" "" "--spectator"
 
 check "pong local 4 players" single "$root/examples/2d" -s "$match" -- local 4 900
 check "pong online 4 players" online "$root/examples/2d" "$match" "host 4 900" "join 4 900" "join 4 900" "join 4 900"
