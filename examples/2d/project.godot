@@ -27,6 +27,7 @@ enabled=PackedStringArray("res://addons/gekkonet/plugin.cfg")
 [gekko]
 
 debug/overlay=true
+debug/record_matches=true
 
 [input]
 
