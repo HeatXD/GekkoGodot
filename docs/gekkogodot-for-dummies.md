@@ -71,6 +71,8 @@ Runs the match. One per match scene.
 | `spectate(host_peer)` | Watch a match. |
 | `start_replay(path)` | Play a recording. |
 | `save_replay()` | Save the replay so far, mid-match. |
+| `seek(tick)` | Replays and spectators: jump to a tick. |
+| `get_playback_range()` | Replays and spectators: the first and last tick `seek` can reach. |
 | `disconnect_player(handle)` | Kick a player. |
 | `stop()` | End the match. |
 
@@ -86,6 +88,9 @@ Runs the match. One per match scene.
 | `polls_per_tick` | Network polls per tick. Never faster than every 2 ms. |
 | `max_spectators` | Spectator slots on the host. |
 | `spectator_delay` | Ticks spectators stay behind. |
+| `playback_speed` | Replays and spectators: 1 is normal, 0 pauses, 0.5 is half speed, -1 plays backwards. |
+| `rewind_limit` | How far replays and spectators can go back, 0 turns it off. Set before starting. |
+| `rewind_interval` | Advanced: ticks between the states kept for going back. |
 | `local_action_prefixes` | Input map prefixes for local players, like `p1_`, `p2_`. |
 | `replay_data` | Your own data saved in replays, like the stage. |
 | `autostart` | Start local play on load. |
@@ -94,7 +99,7 @@ Runs the match. One per match scene.
 
 Every player needs the same `num_players`, input schema and `ticks_per_second`. The other settings are per player, so each one can pick their own.
 
-Signals: `ticked`, `session_started`, `session_stopped`, `player_connected`, `player_disconnected`, `stalled`, `resumed`, `spectator_paused`, `spectator_resumed`, `desync_detected`, `replay_saved`.
+Signals: `ticked`, `session_started`, `session_stopped`, `player_connected`, `player_disconnected`, `stalled`, `resumed`, `spectator_paused`, `spectator_resumed`, `desync_detected`, `replay_saved`, `replay_finished`.
 
 ### GekkoInputSchema and GekkoInput
 
@@ -224,6 +229,27 @@ Set `max_spectators` on the host. Spectators connect and call `spectate()`, even
 ### Replays
 
 Turn on `gekko/debug/record_matches`. Matches save to `user://gekko/replays/`. Play one with `start_replay(path)`. Set `replay_data` before starting to store your own info, and read it back after `start_replay`.
+
+### Playback
+
+Replays and spectators can pause, slow down, seek and play backwards. Set `rewind_limit` before `start_replay()` or `spectate()` to go back at all.
+
+```gdscript
+func _process(_delta: float) -> void:
+    session.playback_speed = -1.0 if Input.is_action_pressed(&"rewind") else 1.0
+```
+
+- Everything a rollback restores comes back: synced properties, spawned nodes, timers, animations and random.
+- The speed counts ticks of the session clock, so it does not depend on the frame rate.
+- `seek(tick)` jumps anywhere in `get_playback_range()`, `get_tick()` is the tick shown. A timeline slider is those three calls.
+- The session keeps a state every `rewind_interval` ticks. Going back loads the nearest one and resimulates up to the tick, so `Gekko.is_resimulating()` is true for those ticks. Playing backwards rebuilds one interval at a time, under two ticks of work per tick shown.
+- Kept states are stored as the change from the previous one, with a full state every 8. A minute at 60 ticks a second with the default interval of 30 keeps 120 states: about 200 KB for the 3D playground's 3.8 KB state, 8 KB for pong.
+- Each save is written into a `max_state_bytes` buffer before it is compressed. One stays around, playing backwards uses up to 5.
+- `ticked` fires with the tick shown. After a jump or a step backwards smoothing snaps instead of blending.
+- `stalled` only fires when the speed is 1 or more, so pausing is not a stall.
+- With `rewind_limit` set, a finished replay emits `replay_finished` and keeps running so it can be rewound. Otherwise it stops.
+- Spectators keep receiving inputs while paused or rewound. Back at speed 1 they play twice as fast until they catch up.
+- A spectator that joined mid-match can go back to the tick it joined at.
 
 ### Custom networking
 
